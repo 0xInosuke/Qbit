@@ -1,0 +1,14 @@
+{
+  "name": "qbit-devnet",
+  "version": "0.6.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24.8.0" },
+  "scripts": {
+    "test": "node --test",
+    "start": "node server.mjs",
+    "demo": "node demo.mjs",
+    "peer": "node peer.mjs",
+    "simulate": "node simulate.mjs"
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "seed": 202609,
+  "targetSeconds": 10,
+  "blocksPerPhase": 600,
+  "results": [
+    {
+      "rate": 1,
+      "firstBits": 12,
+      "lastBits": 13,
+      "minBits": 11,
+      "maxBits": 14,
+      "fixedSeconds": 9.606666666666667,
+      "adjustedSeconds": 12.698333333333334
+    },
+    {
+      "rate": 4,
+      "firstBits": 12,
+      "lastBits": 14,
+      "minBits": 12,
+      "maxBits": 15,
+      "fixedSeconds": 2.775,
+      "adjustedSeconds": 10.781666666666666
+    },
+    {
+      "rate": 0.25,
+      "firstBits": 15,
+      "lastBits": 10,
+      "minBits": 9,
+      "maxBits": 15,
+      "fixedSeconds": 38.17666666666667,
+      "adjustedSeconds": 15.44
+    },
+    {
+      "rate": 256,
+      "firstBits": 10,
+      "lastBits": 16,
+      "minBits": 10,
+      "maxBits": 16,
+      "fixedSeconds": 1,
+      "adjustedSeconds": 1.1116666666666666
+    },
+    {
+      "rate": 0.00390625,
+      "firstBits": 16,
+      "lastBits": 9,
+      "minBits": 9,
+      "maxBits": 16,
+      "fixedSeconds": 2622.5033333333336,
+      "adjustedSeconds": 940.4666666666667
+    }
+  ]
+}

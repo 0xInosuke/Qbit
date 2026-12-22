@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="/favicon.svg">
+  <title>Qbit · 本地测试链</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <svg width="0" height="0" class="symbols" aria-hidden="true">
+    <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h1"/></symbol>
+    <symbol id="sync" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></symbol>
+    <symbol id="shield" viewBox="0 0 24 24"><path d="m12 2 9 4v5q0 7-9 11-9-4-9-11V6z"/><path d="m8 11 3 3 5-5"/></symbol>
+    <symbol id="cube" viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5"/></symbol>
+    <symbol id="pick" viewBox="0 0 24 24"><path d="m13 9-11 11 2 2L15 11m-6-6 10 10 3-3q-4-7-13-7Z"/><path d="m14 5 2-2 3 3-2 2"/></symbol>
+    <symbol id="right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="send" viewBox="0 0 24 24"><path d="m3 10 18-7-7 18-3-8zM11 13 21 3"/></symbol>
+    <symbol id="power" viewBox="0 0 24 24"><path d="M12 2v10M6 5a9 9 0 1 0 12 0"/></symbol>
+    <symbol id="refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 7M20 5v6h-6"/></symbol>
+  </svg>
+  <header>
+    <div class="wrap bar">
+      <svg viewBox="0 0 36 36" class="logo" aria-hidden="true">
+        <path fill="#1646d2" fill-rule="evenodd" d="M2 10 17 1l15 9v16l-4 2.4-5.8-3.5L26 22.5v-9L17 8l-9 5.5v9L17 28l1.8-1 5.8 3.5L17 35 2 26Zm12 9 4-4 17 15-4 4Z"/>
+      </svg>
+      <strong>Qbit</strong><span class="tag">DEVNET 0.6</span>
+      <span id="status" role="status">连接中</span>
+      <button id="refreshBtn" class="icon-btn" title="刷新节点状态" aria-label="刷新节点状态"><svg><use href="#refresh"/></svg></button>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="heading">
+      <h1>本地测试链</h1>
+      <p>三节点单进程模拟。Q 仅供测试，无实际价值。重启服务将重置钱包、区块和交易池。</p>
+    </div>
+    <div id="error" role="alert" hidden></div>
+    <div class="grid" id="work" hidden>
+      <section class="ledger" aria-label="节点及区块">
+        <div class="tools">
+          <div class="switch" id="nodes" role="group" aria-label="切换节点"></div>
+          <div class="actions">
+            <span id="networkStatus" role="status" class="muted"></span>
+            <button id="connectBtn" class="secondary"><svg><use href="#power"/></svg><span></span></button>
+            <button id="syncBtn" class="secondary"><svg><use href="#sync"/></svg><span></span></button>
+            <button id="verifyBtn" class="secondary"><svg><use href="#shield"/></svg>验证全链</button>
+          </div>
+        </div>
+        <div class="hero">
+          <svg viewBox="0 0 330 190" class="graphic" aria-hidden="true">
+            <defs>
+              <pattern id="lines" width="60" height="35" patternUnits="userSpaceOnUse"><path d="M0 0 60 35M0 35 60 0" fill="none" stroke="#c1d9ff" stroke-width=".6"/></pattern>
+              <linearGradient id="shade" x2="1" y2="1"><stop stop-color="#9ccaff"/><stop offset="1" stop-color="#2766f5"/></linearGradient>
+              <g id="box" stroke="#e1eeff" stroke-width=".9" stroke-linejoin="round">
+                <path fill="url(#shade)" d="m0-42 36 21L0 0l-36-21Z"/>
+                <path fill="#528fff" d="M0 0v42l-36-21v-42Z"/>
+                <path fill="#2252d7" d="M0 0v42l36-21v-42Z"/>
+                <path fill="none" stroke-dasharray="2 3" opacity=".7" d="M0-42V0l36 21M0 0l-36 21"/>
+              </g>
+            </defs>
+            <rect width="330" height="190" fill="url(#lines)" opacity=".4"/>
+            <path d="m-20 173 180-105 77 45 120-70M25 216l185-108 90 52 50-29" stroke="#d3ecff" stroke-width="1.5" fill="none" stroke-dasharray="4 5"/>
+            <g transform="translate(179 85) scale(1.26)"><use href="#box"/></g>
+            <use href="#box" x="261" y="132"/><use href="#box" x="276" y="30"/>
+            <g transform="translate(101 131) scale(.68)"><use href="#box"/></g>
+          </svg>
+          <div class="stats">
+            <div>区块高度<strong id="height"></strong></div>
+            <div>已发行总量<strong><span id="supply"></span> <small>Q</small></strong></div>
+          </div>
+          <div class="tip">
+            <span>累计工作量 <b id="chainWork"></b></span>
+            <span>链尖哈希 <span id="tip"></span></span>
+          </div>
+        </div>
+        <section class="panel pool" aria-labelledby="poolTitle">
+          <div class="subtitle">
+            <h2 id="poolTitle">本地交易池</h2>
+            <span class="pool-size" aria-live="polite"><b id="pendingCount"></b> 笔待确认</span>
+          </div>
+          <div id="pending"></div>
+          <p class="muted" id="poolHint" hidden>待确认交易会占用整笔输入，找零确认后才可使用。同步后，节点将重新核对交易池。</p>
+          <div class="relay">
+            <span id="peerPool" class="muted"></span>
+            <button id="relayBtn" type="button" class="link"><svg><use href="#sync"/></svg><span></span></button>
+          </div>
+        </section>
+        <div class="panel explorer">
+          <div class="subtitle">
+            <h2>区块浏览器</h2><a id="export" class="link" download>导出账本</a>
+            <button id="latest" class="link">回到最新</button>
+            <button id="previous" class="icon-btn" aria-label="较新区块"><svg class="flip"><use href="#right"/></svg></button>
+            <button id="next" class="icon-btn" aria-label="较早区块"><svg><use href="#right"/></svg></button>
+          </div>
+          <div id="track" aria-label="选择区块"></div>
+          <div id="detail"></div>
+        </div>
+      </section>
+      <section class="side" aria-label="钱包操作">
+        <div class="panel accounts">
+          <div class="subtitle"><h2>测试钱包</h2><span class="muted" id="balanceLabel"></span></div>
+          <div id="balances"></div>
+        </div>
+        <form class="panel" id="transfer">
+          <div class="tabs">
+            <button type="button" id="tabSend" aria-pressed="true"><svg><use href="#send"/></svg>转账</button>
+            <button type="button" id="tabMine" aria-pressed="false"><svg><use href="#pick"/></svg>挖矿</button>
+          </div>
+          <div id="fields">
+            <div class="pair">
+              <label>付款方<select id="from"></select></label>
+              <label>收款方<select id="to"></select></label>
+            </div>
+            <div class="amount-caption">
+              <label for="amount">转账金额</label>
+              <span id="availableBalance" aria-live="polite" hidden></span>
+            </div>
+            <div class="amount">
+              <input id="amount" inputmode="decimal" required value="10" placeholder="最多 8 位小数" maxlength="18" pattern="[0-9]+([.][0-9]{1,8})?">
+              <span>Q</span><button id="max" type="button" class="link">全部</button>
+            </div>
+            <label class="queue-option"><input type="checkbox" id="queue">仅加入交易池，稍后手动挖矿</label>
+          </div>
+          <label id="rewardLabel">挖矿奖励接收人<select id="miner"></select></label>
+          <p class="muted" id="hint"></p>
+          <button type="submit" id="submit"></button>
+          <p id="formError" role="alert" hidden></p>
+        </form>
+      </section>
+    </div>
+  </main>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

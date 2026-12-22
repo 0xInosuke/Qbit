@@ -1,0 +1,228 @@
+{
+  "retarget_with_synthetic_timestamps": false,
+  "relay": true,
+  "result": "pass",
+  "completed_utc": "2026-12-22T05:44:04.342621+00:00",
+  "topology": "2 Debian Linux VMs, independent ext4 disks, one physical host, isolated socketpair",
+  "transport": "TLS 1.3, mutual pinned certificates",
+  "source_sha256": {
+    "chain.mjs": "185c2f4d8067328e3b21e0464eb688a92f7b5cedcfc4b3b1a6f8b9fcd5378e77",
+    "difficulty.mjs": "59e2100e1d1a1ecb88b6855802b25c6257bf65d0167eedcb87956ebbbed25045",
+    "link.mjs": "344a6b46aa7a5a0504a4050760400c4c4c5aba229bb626b17118c5779d45de54",
+    "mempool.mjs": "af0e9cda4e4804e0a0823fd97b41952ca59f2e6aada86dbcfd398edeb336f755",
+    "peer.mjs": "5d36862badef0995fa652885463f38301a9520c7e41663d55656ac32981c10f2",
+    "store.mjs": "f8b6278b8bf58a635dc38b26ba8782a669bb54061634e7ab8d4b69415823120f",
+    "sync.mjs": "8464d4afb9b1199547b7c10017ef833582d6a639558fbfa3f2819278ca3709ff",
+    "wallet.mjs": "ae61a6b32802b4e83a3a8c74f8ccabe5b14eaefab669472a4b90c01eb4944b52",
+    "lab/guest.mjs": "5e4c2db3c5d6fa86229b64cabad80756e514a6fd60a77b5f0a2c8e0d6d1eda17"
+  },
+  "events": [
+    {
+      "event": "ready",
+      "id": "A",
+      "boot": "9c71350d-70fa-45f7-a882-977f7ae6d937",
+      "kernel": "6.12.117+deb13-cloud-amd64",
+      "ip": "10.17.17.1",
+      "suppliedPayment": true,
+      "height": 2,
+      "tip": "0007552c38cbab4a53b2a500fb3dd1b015f999e95857f96d8490baaa8cdd93d5",
+      "work": "8192",
+      "balances": [
+        "50",
+        "50",
+        "0"
+      ]
+    },
+    {
+      "event": "ready",
+      "id": "B",
+      "boot": "7d007f19-cfd7-44e7-812d-a6c7c4bdeb34",
+      "kernel": "6.12.117+deb13-cloud-amd64",
+      "ip": "10.17.17.2",
+      "suppliedPayment": false,
+      "empty": true
+    },
+    {
+      "event": "offer",
+      "id": "A",
+      "boot": "9c71350d-70fa-45f7-a882-977f7ae6d937",
+      "height": 2,
+      "tip": "0007552c38cbab4a53b2a500fb3dd1b015f999e95857f96d8490baaa8cdd93d5",
+      "work": "8192",
+      "balances": [
+        "50",
+        "50",
+        "0"
+      ],
+      "pending": 1,
+      "pendingSHA256": [
+        "56debc4b45363b7be4520694dd92371d074156b5d6b5d48c37954438fc019839"
+      ]
+    },
+    {
+      "event": "receive",
+      "id": "B",
+      "boot": "7d007f19-cfd7-44e7-812d-a6c7c4bdeb34",
+      "height": 2,
+      "tip": "0007552c38cbab4a53b2a500fb3dd1b015f999e95857f96d8490baaa8cdd93d5",
+      "work": "8192",
+      "balances": [
+        "50",
+        "50",
+        "0"
+      ],
+      "pending": 1,
+      "pendingSHA256": [
+        "56debc4b45363b7be4520694dd92371d074156b5d6b5d48c37954438fc019839"
+      ],
+      "sync": {
+        "mode": "delta",
+        "receivedBlocks": 2
+      }
+    },
+    {
+      "event": "halt",
+      "id": "B",
+      "boot": "7d007f19-cfd7-44e7-812d-a6c7c4bdeb34",
+      "height": 2,
+      "tip": "0007552c38cbab4a53b2a500fb3dd1b015f999e95857f96d8490baaa8cdd93d5",
+      "work": "8192",
+      "balances": [
+        "50",
+        "50",
+        "0"
+      ]
+    },
+    {
+      "event": "ready",
+      "id": "B",
+      "boot": "8d2ebfb0-9120-4353-9914-aaa01a69d388",
+      "kernel": "6.12.117+deb13-cloud-amd64",
+      "ip": "10.17.17.2",
+      "suppliedPayment": false,
+      "height": 2,
+      "tip": "0007552c38cbab4a53b2a500fb3dd1b015f999e95857f96d8490baaa8cdd93d5",
+      "work": "8192",
+      "balances": [
+        "50",
+        "50",
+        "0"
+      ],
+      "pendingSHA256": [
+        "56debc4b45363b7be4520694dd92371d074156b5d6b5d48c37954438fc019839"
+      ]
+    },
+    {
+      "event": "restore",
+      "id": "B",
+      "boot": "8d2ebfb0-9120-4353-9914-aaa01a69d388",
+      "height": 2,
+      "tip": "0007552c38cbab4a53b2a500fb3dd1b015f999e95857f96d8490baaa8cdd93d5",
+      "work": "8192",
+      "balances": [
+        "50",
+        "50",
+        "0"
+      ],
+      "pending": 1,
+      "pendingSHA256": [
+        "56debc4b45363b7be4520694dd92371d074156b5d6b5d48c37954438fc019839"
+      ],
+      "offline": true
+    },
+    {
+      "event": "settle",
+      "id": "B",
+      "boot": "8d2ebfb0-9120-4353-9914-aaa01a69d388",
+      "height": 3,
+      "tip": "0006fb6abf58fe6e4dbac54ae39d3e4fbb3351a77753c5ca1ed2859fb55d36d8",
+      "work": "12288",
+      "balances": [
+        "43",
+        "57",
+        "50"
+      ],
+      "pending": 0,
+      "pendingSHA256": [],
+      "minedSHA256": [
+        "56debc4b45363b7be4520694dd92371d074156b5d6b5d48c37954438fc019839"
+      ]
+    },
+    {
+      "event": "confirm",
+      "id": "A",
+      "boot": "9c71350d-70fa-45f7-a882-977f7ae6d937",
+      "height": 3,
+      "tip": "0006fb6abf58fe6e4dbac54ae39d3e4fbb3351a77753c5ca1ed2859fb55d36d8",
+      "work": "12288",
+      "balances": [
+        "43",
+        "57",
+        "50"
+      ],
+      "pending": 0,
+      "pendingSHA256": [],
+      "sync": {
+        "mode": "delta",
+        "receivedBlocks": 1
+      },
+      "minedSHA256": [
+        "56debc4b45363b7be4520694dd92371d074156b5d6b5d48c37954438fc019839"
+      ]
+    },
+    {
+      "event": "compare",
+      "id": "A",
+      "boot": "9c71350d-70fa-45f7-a882-977f7ae6d937",
+      "height": 3,
+      "tip": "0006fb6abf58fe6e4dbac54ae39d3e4fbb3351a77753c5ca1ed2859fb55d36d8",
+      "work": "12288",
+      "balances": [
+        "43",
+        "57",
+        "50"
+      ],
+      "remoteTip": "0006fb6abf58fe6e4dbac54ae39d3e4fbb3351a77753c5ca1ed2859fb55d36d8"
+    },
+    {
+      "event": "compare",
+      "id": "B",
+      "boot": "8d2ebfb0-9120-4353-9914-aaa01a69d388",
+      "height": 3,
+      "tip": "0006fb6abf58fe6e4dbac54ae39d3e4fbb3351a77753c5ca1ed2859fb55d36d8",
+      "work": "12288",
+      "balances": [
+        "43",
+        "57",
+        "50"
+      ],
+      "remoteTip": "0006fb6abf58fe6e4dbac54ae39d3e4fbb3351a77753c5ca1ed2859fb55d36d8"
+    },
+    {
+      "event": "halt",
+      "id": "B",
+      "boot": "8d2ebfb0-9120-4353-9914-aaa01a69d388",
+      "height": 3,
+      "tip": "0006fb6abf58fe6e4dbac54ae39d3e4fbb3351a77753c5ca1ed2859fb55d36d8",
+      "work": "12288",
+      "balances": [
+        "43",
+        "57",
+        "50"
+      ]
+    },
+    {
+      "event": "halt",
+      "id": "A",
+      "boot": "9c71350d-70fa-45f7-a882-977f7ae6d937",
+      "height": 3,
+      "tip": "0006fb6abf58fe6e4dbac54ae39d3e4fbb3351a77753c5ca1ed2859fb55d36d8",
+      "work": "12288",
+      "balances": [
+        "43",
+        "57",
+        "50"
+      ]
+    }
+  ]
+}

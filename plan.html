@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Qbit · 三节点私网故障恢复验收报告</title>
+<style>
+:root{--ink:#162847;--blue:#144ad6;--gray:#526581;--line:#dce3ef;--green:#087155;--mono:Consolas,"Liberation Mono",monospace;font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums;background:#f5f7fb;color:var(--ink)}
+*{box-sizing:border-box}
+body,h1,h2,h3,p,ol{margin:0}
+.wrap{max-width:1180px;padding:0 32px;margin:auto}
+header{background:white;border-bottom:1px solid var(--line)}
+.bar,.heading,.between,.row,.status,.brand{display:flex;align-items:center}
+.bar,.between,.heading{justify-content:space-between;gap:12px}
+.bar{height:68px}
+.brand{font-size:22px;letter-spacing:-.8px;gap:9px}
+.logo{width:34px;height:34px}
+.tag{margin-left:2px;letter-spacing:1px;color:var(--blue);font:600 11px var(--mono);background:#eaf0ff;padding:4px 7px;border-radius:5px}
+time,.meta,.caption,footer{font-size:13px;color:var(--gray)}
+.heading{margin:25px 0 18px;align-items:baseline;flex-wrap:wrap}
+h1{font-size:26px;letter-spacing:-.6px}
+h2{font-size:17px}
+.overview{display:grid;grid-template-columns:1.5fr 1fr;gap:18px}
+.panel{border:1px solid var(--line);background:white;border-radius:15px;box-shadow:0 3px 9px #26375c04}
+.hero,.focus{padding:22px 25px}
+.hero{color:#fff;background:linear-gradient(110deg,#103caf,#144ee1 72%,#376aec);border-color:transparent;position:relative;overflow:hidden}
+.graphic{position:absolute;right:0;top:0;height:100%;width:auto;mask-image:linear-gradient(to right,transparent,#000)}
+.hero>*:not(svg){position:relative}
+.hero h2{font-size:14px;font-weight:500}
+.total{display:flex;align-items:baseline;gap:18px;margin:5px 0 16px}
+.total strong{font-size:43px;letter-spacing:-2px;line-height:1.2}
+.total span,.hero .caption{color:#eaf2ff}
+#progress{display:flex;gap:5px}
+#progress span{flex:1;border-radius:3px;background:#ffffff3d;height:9px}
+#progress .done{background:#fff}
+.hero .caption{margin-top:11px}
+.focus{display:flex;flex-direction:column;justify-content:space-between;gap:12px}
+.focus .meta{color:var(--blue)}
+.row{gap:11px;font-size:15px}
+.row+.row{margin-top:9px}
+.row small{color:var(--gray);margin-left:auto;font-size:13px}
+.n{font:600 12px var(--mono);color:var(--blue);padding:5px 7px;background:#edf3ff;border-radius:6px}
+.list{margin-top:18px;overflow:hidden}
+.intro{padding:17px 22px}
+ol{padding:0;list-style:none}
+li,.columns{display:grid;grid-template-columns:32px minmax(200px,1fr) minmax(320px,2.15fr) 90px 102px;align-items:center;gap:14px;border-top:1px solid #e6ebf3;padding:12px 22px}
+.columns{background:#f7f9fd;font-size:12px;color:var(--gray);padding-block:9px}
+.index{font:13px var(--mono);color:var(--gray)}
+h3{font-size:14px;font-weight:600}
+.check{color:#455875;font-size:13px}
+.status{justify-content:center;gap:6px;color:#536583;background:#eff3f9;border-radius:6px;font-size:12px;padding:3px 9px;justify-self:start;white-space:nowrap}
+.status::before{content:"";height:6px;width:6px;background:currentColor;border-radius:50%}
+.passed .status{color:var(--green);background:#e6f7f1}
+.tonight{background:#f6f9ff}
+.tonight .status{color:var(--blue);background:#e5eeff}
+.days,.columns span:last-child{justify-self:end}
+.days{font-size:13px;color:var(--gray)}
+footer{padding:19px 0 29px;display:grid;grid-template-columns:1fr 1fr;gap:24px}
+footer b{display:block;margin-bottom:3px;color:var(--ink);font-weight:600}
+noscript{display:block;padding:15px}
+@media screen and (max-width:960px){
+.wrap{padding:0 20px}
+.hero,.focus{padding:19px}
+.overview{grid-template-columns:1.2fr 1fr}
+li,.columns{grid-template-columns:24px 1fr 1.8fr 74px 85px;gap:10px;padding:12px 16px}
+.row{font-size:14px}
+}
+@media screen and (max-width:760px){
+.wrap{padding:0 14px}
+.heading,.intro{flex-direction:column;align-items:start;gap:4px}
+.bar{height:58px}
+.brand{font-size:19px;gap:6px}
+.logo{width:29px;height:29px}
+time{font-size:12px}
+h1{font-size:22px}
+.heading{margin:20px 0 14px}
+.overview,footer{grid-template-columns:1fr;gap:13px}
+.columns{display:none}
+.intro{padding:15px}
+li{grid-template-columns:22px 1fr auto;gap:6px 9px;padding:14px}
+.check{grid-column:2/-1}
+.status{grid-column:3;grid-row:1}
+.days{grid-column:2/-1;justify-self:start;font-size:12px}
+.caption,.meta,.hero h2{font-size:12px}
+.total{margin:5px 0 11px}
+.total strong{font-size:37px}
+.hero,.focus{padding:16px}
+.list{margin-top:13px}
+}
+@media screen and (max-width:385px){.tag{display:none}.total{gap:12px}.total span{font-size:13px}.row{gap:6px}.row small{font-size:12px}}
+@page{size:A4 portrait;margin:13mm 12mm}
+@media print{
+:root{font-size:10pt;background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+.wrap{max-width:none;padding:0}
+.bar{height:12mm}
+.brand{font-size:16pt}
+.logo{width:7mm}
+.heading{margin:5mm 0 3mm}
+h1{font-size:16pt}
+h2{font-size:11pt}
+.tag,time,.meta,.caption,.row,.row small,footer,.status,.days,.index,.columns{font-size:8pt}
+.hero,.focus{padding:4mm}
+.panel{box-shadow:none;border-radius:3mm}
+.overview{grid-template-columns:1.15fr 1fr;gap:3mm}
+.total{margin:1mm 0 3mm;font-size:10pt}
+.total strong{font-size:25pt}
+.focus{gap:2mm}
+.intro{padding:3mm}
+.list{margin-top:4mm}
+li,.columns{grid-template-columns:6mm 41mm 1fr 16mm 24mm;gap:2mm;padding:2.6mm 3mm;break-inside:avoid}
+.status{padding:1mm;gap:1mm}
+.status:before{display:none}
+h3,.check{font-size:8.5pt}
+footer{padding:4mm 0;gap:7mm;break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap bar">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 36 36" aria-hidden="true">
+        <path fill="#1646d2" fill-rule="evenodd" d="M2 10 17 1l15 9v16l-4 2.4-5.8-3.5L26 22.5v-9L17 8l-9 5.5v9L17 28l1.8-1 5.8 3.5L17 35 2 26Zm12 9 4-4 17 15-4 4Z"/>
+      </svg>
+      <strong>Qbit</strong><span class="tag">DEVNET</span>
+    </div>
+    <time datetime="2026-12-22">2026 年 12 月 22 日 · 新加坡</time>
+  </div>
+</header>
+<main class="wrap">
+  <div class="heading">
+    <h1>三节点私网故障恢复验收报告</h1>
+    <p class="meta">Qbit v0.6 · 代码 a3f70e0 · 仅使用无价值测试币 Q</p>
+  </div>
+  <noscript>请在浏览器中启用 JavaScript 以查看离线进度和验收清单。</noscript>
+  <div class="overview">
+    <section class="panel hero">
+      <svg class="graphic" viewBox="0 0 310 190" aria-hidden="true">
+        <defs>
+          <pattern id="grid" width="60" height="35" patternUnits="userSpaceOnUse">
+            <path d="M0 0 60 35M0 35 60 0" fill="none" stroke="#c1d9ff" stroke-width=".65"/>
+          </pattern>
+          <g id="cube" stroke="#d9ebff" stroke-width="1.1" stroke-linejoin="round">
+            <path fill="#8ab5ff" fill-opacity=".65" d="M0-42 36-21 0 0-36-21Z"/>
+            <path fill="#5f9bff" fill-opacity=".5" d="M0 0v42l-36-21v-42Z"/>
+            <path fill="#1646c5" fill-opacity=".55" d="M0 0v42l36-21v-42Z"/>
+          </g>
+        </defs>
+        <rect width="310" height="190" fill="url(#grid)" opacity=".5"/>
+        <g transform="translate(185 71)"><use href="#cube"/></g>
+        <g transform="translate(250 36) scale(.68)"><use href="#cube"/></g>
+        <g transform="translate(285 83) scale(.4)"><use href="#cube"/></g>
+      </svg>
+      <h2>回归测试通过率</h2>
+      <div class="total"><strong id="percent"></strong><span id="summary"></span></div>
+      <div id="progress" role="progressbar" aria-label="已通过的验收项" aria-valuemin="0"></div>
+      <p class="caption" id="weight"></p>
+    </section>
+    <section class="panel focus">
+      <div class="between"><h2>三机演练</h2><span id="tonight" class="meta"></span></div>
+      <div id="priority"></div>
+      <p class="caption">三机演练通过，另有三轮双机兼容性复测通过。</p>
+    </section>
+  </div>
+  <section class="panel list" aria-labelledby="listTitle">
+    <div class="between intro"><h2 id="listTitle">本轮验证结果</h2><span class="meta" id="estimate"></span></div>
+    <div class="columns" aria-hidden="true"><span>编号</span><span>开发项</span><span>实测结果</span><span>状态</span><span>验证证据</span></div>
+    <ol id="steps"></ol>
+  </section>
+  <footer>
+    <p><b>测试环境</b>三台 Linux 虚拟机各有独立内核、网卡和磁盘，共享一台物理宿主机。C 正常关机，未验证突然断电和物理宿主机故障。</p>
+    <p><b>适用范围</b>交易签名采用 ML-DSA-65，节点间身份认证采用传统 P-256 证书。未做独立安全审计。请勿接入公网或使用真实资产。</p>
+  </footer>
+</main>
+<script>
+'use strict';
+const accepted = 10;
+const items = [
+  ['多节点私网配置', '为每台主机生成独立密钥和证书。配置拒绝重复地址、公网地址和覆盖已有目录。'],
+  ['节点身份核对', '核对来源 IP 与对应的证书。拒绝未登记对端、错配证书及跨节点共用密钥。'],
+  ['并行拉取与选链', '按累计工作量选链。响应次序颠倒时，仍按配置顺序选择工作量相同的更优分支。'],
+  ['掉线时限', 'C 离线时，A 和 B 均记录 TCP 建连超时。建连上限为 5 秒，单次请求总上限为 30 秒。'],
+  ['网页操作', '模拟断网、恢复连接、合并待确认交易并验证分叉。网页是单进程演示。'],
+  ['双机兼容性', '使用旧版成对配置，复验同难度分叉、调难后累计工作量选链和签名交易转发。'],
+  ['账本与签名核对', '转发、入池与入块的签名交易内容摘要一致。三个节点的高度、余额和末块哈希一致。'],
+  ['C 关机后继续支付', 'C 停在高度 2。B 从 A 收到 7 Q 支付并确认，A 从 B 只接收一个区块。'],
+  ['C 重启并追赶', 'C 离线读盘恢复到高度 2。重连后向 A、B 各取一份第 3 块，账本只增加一块。'],
+  ['三端交叉复验', '各节点复验另外两份账本。最终累计工作量为 12,288，三笔余额为 43、57、50 Q。']
+];
+const id = name => document.getElementById(name);
+const count = items.length;
+
+const number = i => String(i + 1).padStart(2, '0');
+const priority = [7, 8, 9];
+const proof = ['2 至 5 个节点','双向 TLS','反序响应','离线复测','5 种宽度','3 轮复测','摘要对照','第 3 块','2 个来源','6 个方向'];
+const status = i => i < accepted ? '已通过' : '待复验';
+const passedTests = 91, totalTests = 91;
+id('percent').textContent = Math.round(100 * passedTests / totalTests) + '%';
+id('summary').textContent = '通过 ' + passedTests + ' / ' + totalTests + ' 项';
+id('weight').textContent = '较 v0.5 增加 14 项测试。0 项失败，0 项跳过。';
+id('progress').setAttribute('aria-valuemax', totalTests);
+id('progress').setAttribute('aria-valuenow', passedTests);
+id('tonight').textContent = priority.filter(i => i < accepted).length + ' / ' + priority.length + ' 项已通过';
+for (const i of priority) {
+  id('priority').insertAdjacentHTML('beforeend', '<div class="row"><span class="n">' + number(i) + '</span>' +
+    items[i][0] + '<small>' + status(i) + '</small></div>');
+}
+items.forEach(([title, check], i) => {
+  const passed = i < accepted;
+  const segment = document.createElement('span');
+  if (passed) segment.className = 'done';
+  id('progress').append(segment);
+  const row = document.createElement('li');
+  row.className = passed ? 'passed' : priority.includes(i) ? 'tonight' : '';
+  row.innerHTML = '<span class="index">' + number(i) + '</span><h3>' + title + '</h3>' +
+    '<p class="check">' + check + '</p><span class="status">' + status(i) + '</span>' +
+    '<span class="days">' + proof[i] + '</span>';
+  id('steps').append(row);
+});
+id('estimate').textContent = accepted === count ? '全部项目已通过' : '剩余 ' + (count - accepted) + ' 项';
+</script>
+</body>
+</html>

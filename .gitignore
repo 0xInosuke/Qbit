@@ -1,0 +1,17 @@
+# Local devnet files and interrupted atomic writes
+node-*.json
+qbit-*.json
+*.json.lock
+.qbit-*.tmp
+.qbit-store-test-*/
+node_modules/
+# Keep local wallet backups and transaction files out of source control
+*.qwallet
+*.qtx
+wallet*.json
+signed*.json
+private/
+*.pending
+*.key
+*.crt
+.qbit-work-test-*/
