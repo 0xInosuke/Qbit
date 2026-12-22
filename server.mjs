@@ -24,7 +24,7 @@ export function createLab() {
 
   function wallet(name) {
     const w = wallets.find(w => w.name === name);
-    if (!w) throw new Error('请选择测试钱包');
+    if (!w) throw new Error('Select a test wallet');
     return w;
   }
 
@@ -66,17 +66,17 @@ export function createLab() {
   function act(request) {
     const { node, action, miner, from, to, amount } = request ?? {};
     const chain = nodes.get(node);
-    if (!chain) throw new Error('请选择节点');
+    if (!chain) throw new Error('Select a node');
     const pool = pools.get(node);
     function sources() {
-      if (offline.has(node)) throw new Error('当前节点已断网，请先恢复连接');
+      if (offline.has(node)) throw new Error('This node is offline. Reconnect first.');
       const source = request.source;
       if (source !== undefined && (!nodes.has(source) || source === node)) {
-        throw new Error('请选择其他有效的来源节点');
+        throw new Error('Select a different valid source node');
       }
       const options = ids.filter(id => id !== node && !offline.has(id) &&
         (source === undefined || source === id));
-      if (!options.length) throw new Error('没有在线的来源节点');
+      if (!options.length) throw new Error('No source nodes are online');
       return options;
     }
     let receipt;
@@ -102,7 +102,7 @@ export function createLab() {
             receivedBlocks = delta.blocks.length;
           }
         }
-        if (best === chain) throw new Error('在线来源的累计工作量没有超过本地链');
+        if (best === chain) throw new Error('No online source has more cumulative work than the local chain');
         const changes = pool.reorganize(chain, best);
         nodes.set(node, best);
         receipt = { remote, receivedBlocks, ...changes };
@@ -110,8 +110,8 @@ export function createLab() {
       }
       case 'relay': {
         const matched = sources().filter(id => nodes.get(id).tip === chain.tip);
-        if (!matched.length) throw new Error('请先让两端的末块哈希一致，再接收交易');
-        receipt = { remote:matched.join('、'), added:0, removed:0, skipped:0 };
+        if (!matched.length) throw new Error('Sync the nodes until their tip hashes match before receiving transactions');
+        receipt = { remote:matched.join(' and '), added:0, removed:0, skipped:0 };
         for (const id of matched) {
           const result = pool.merge(chain, pools.get(id).snapshot());
           receipt.added += result.added;
@@ -122,11 +122,11 @@ export function createLab() {
       case 'queue':
       case 'mine':
       case 'send': {
-        if (chain.height >= 500) throw new Error('已达到演示上限，请导出账本后重启');
+        if (chain.height >= 500) throw new Error('Demo limit reached. Export the ledger and restart.');
         if (action === 'mine') {
           chain.mine(wallet(miner).address, pool.select(chain));
         } else {
-          if (from === to) throw new Error('请选择不同的钱包');
+          if (from === to) throw new Error('Choose different wallets');
           const reserved = new Set(pool.snapshot().flatMap(tx => tx.inputs));
           const tx = chain.payment(wallet(from), wallet(to).address, parseAmount(amount), reserved);
           if (action === 'queue') {
@@ -139,7 +139,7 @@ export function createLab() {
         pool.reconcile(chain);
         break;
       }
-      default: throw new Error('未知操作');
+      default: throw new Error('Unknown action');
     }
     return receipt ? { ...state(), receipt } : state();
   }
@@ -161,7 +161,7 @@ export function localServer() {
     };
     const host = '127.0.0.1:' + req.socket.localPort;
     if (req.headers.host !== host || (req.headers.origin && req.headers.origin !== 'http://' + host)) {
-      return json(403, { error: '请使用本机地址访问' });
+      return json(403, { error: 'Use the local address to access this page' });
     }
     if (req.method === 'GET') {
       if (req.url === '/api/state') return json(200, lab.state());
@@ -180,21 +180,21 @@ export function localServer() {
       // Keep existing local clients working across the project rename.
       const client = req.headers['x-qbit'] ?? req.headers['x-qchain'];
       if (client !== '1' || req.headers['content-type']?.split(';')[0] !== 'application/json') {
-        return json(403, { error: '请求格式不正确' });
+        return json(403, { error: 'Invalid request format' });
       }
       try {
         let raw = '';
         req.setEncoding('utf8');
         for await (const chunk of req) {
           raw += chunk;
-          if (raw.length > 2048) return json(413, { error: '请求过大' });
+          if (raw.length > 2048) return json(413, { error: 'Request too large' });
         }
         return json(200, lab.act(JSON.parse(raw)));
       } catch (err) {
-        return json(400, { error: err instanceof SyntaxError ? '无法读取请求' : err.message });
+        return json(400, { error: err instanceof SyntaxError ? 'Could not read the request' : err.message });
       }
     }
-    json(404, { error: '未找到' });
+    json(404, { error: 'Not found' });
   });
 }
 
@@ -202,7 +202,7 @@ if (import.meta.main) {
   const port = Number(process.env.PORT ?? 3717);
   const server = localServer();
   server.listen(port, '127.0.0.1', () => {
-    console.log('Qbit 本地测试链  http://127.0.0.1:' + server.address().port);
-    console.log('仅限无价值测试币。按 Ctrl+C 退出，区块和临时钱包随进程销毁。');
+    console.log('Qbit local testnet  http://127.0.0.1:' + server.address().port);
+    console.log('Test coins have no monetary value. Press Ctrl+C to stop and discard the blocks and temporary wallets.');
   });
 }

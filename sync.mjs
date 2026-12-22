@@ -20,19 +20,19 @@ export function makeLocator(chain) {
 
 function parseLocator(locator) {
   if (typeof locator !== 'string' || locator.length > MAX_HASHES * 65 - 1) {
-    throw new Error('同步定位串过长或格式错误');
+    throw new Error('Block locator is too long or malformed');
   }
   const hashes = locator.split(',');
   if (!hashes.every(hash) || hashes.at(-1) !== GENESIS.hash ||
       new Set(hashes).size !== hashes.length) {
-    throw new Error('同步定位串无效');
+    throw new Error('Invalid block locator');
   }
   return hashes;
 }
 
 function checkSize(value) {
   if (Buffer.byteLength(JSON.stringify(value)) > MAX_LEDGER_BYTES) {
-    throw new Error('同步数据或重建的账本超过 16 MiB');
+    throw new Error('Sync data or reconstructed ledger exceeds 16 MiB');
   }
 }
 
@@ -40,7 +40,7 @@ function checkSize(value) {
 // structural fields. Cap element count before cloning an untrusted array.
 function checkBlocks(blocks) {
   if (!Array.isArray(blocks) || blocks.length > Math.floor(MAX_LEDGER_BYTES / 256)) {
-    throw new Error('同步区块列表无效或过长');
+    throw new Error('Sync block list is invalid or too long');
   }
 }
 
@@ -67,17 +67,17 @@ export function applyDelta(chain, delta) {
   if (!delta || Object.getPrototypeOf(delta) !== Object.prototype ||
       Object.keys(delta).length !== 3 ||
       !['base', 'tip', 'blocks'].every(k => Object.hasOwn(delta, k)) ||
-      !hash(delta.base) || !hash(delta.tip)) throw new Error('增量响应格式错误');
+      !hash(delta.base) || !hash(delta.tip)) throw new Error('Invalid delta response format');
   const { base, tip, blocks } = delta;
   checkBlocks(blocks);
   if ((blocks.length ? blocks.at(-1)?.hash : base) !== tip) {
-    throw new Error('增量响应与声明的末块不符');
+    throw new Error('Delta response does not match the advertised tip');
   }
   if (!blocks.length && base === chain.tip) return chain;
   checkSize(delta);
   let height = chain.height;
   while (height >= 0 && chain.hashAt(height) !== base) --height;
-  if (height < 0) throw new Error('增量响应的起点不在本地链中');
+  if (height < 0) throw new Error('Delta starting point is missing from the local chain');
   const prefix = chain.snapshot();
   prefix.length = height + 1;
   const candidate = prefix.concat(blocks);
@@ -99,6 +99,6 @@ export async function fetchDelta(chain, request) {
     checkSize(blocks);
     return Chain.fromSnapshot(blocks);
   }
-  if (!locator.split(',').includes(delta?.base)) throw new Error('对方未使用本次同步提供的起点');
+  if (!locator.split(',').includes(delta?.base)) throw new Error('Peer did not use a starting point offered in this sync request');
   return applyDelta(chain, delta);
 }

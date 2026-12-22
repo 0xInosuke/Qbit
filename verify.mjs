@@ -3,12 +3,12 @@ import { loadChain } from './store.mjs';
 
 try {
   const path = process.argv[2];
-  if (!path) throw new Error('用法为 node verify.mjs 账本文件.json');
+  if (!path) throw new Error('Usage: node verify.mjs ledger.json');
   const chain = loadChain(path);
   chain.verify();
-  console.log('验证通过。高度 %d，流通量 %s Q。', chain.height, formatAmount(chain.supply));
-  console.log('最新区块哈希', chain.tip);
+  console.log('Verified at height %d with a circulating supply of %s Q.', chain.height, formatAmount(chain.supply));
+  console.log('Tip hash', chain.tip);
 } catch (err) {
-  console.error('验证失败。', err.message);
+  console.error('Verification failed.', err.message);
   process.exitCode = 1;
 }

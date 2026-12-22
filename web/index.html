@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" href="/favicon.svg">
-  <title>Qbit · 本地测试链</title>
+  <title>Qbit · Local testnet</title>
   <link rel="stylesheet" href="/style.css">
   <script src="/app.js" defer></script>
 </head>
@@ -26,25 +26,25 @@
         <path fill="#1646d2" fill-rule="evenodd" d="M2 10 17 1l15 9v16l-4 2.4-5.8-3.5L26 22.5v-9L17 8l-9 5.5v9L17 28l1.8-1 5.8 3.5L17 35 2 26Zm12 9 4-4 17 15-4 4Z"/>
       </svg>
       <strong>Qbit</strong><span class="tag">DEVNET 0.6</span>
-      <span id="status" role="status">连接中</span>
-      <button id="refreshBtn" class="icon-btn" title="刷新节点状态" aria-label="刷新节点状态"><svg><use href="#refresh"/></svg></button>
+      <span id="status" role="status">Connecting</span>
+      <button id="refreshBtn" class="icon-btn" title="Refresh node status" aria-label="Refresh node status"><svg><use href="#refresh"/></svg></button>
     </div>
   </header>
   <main class="wrap">
     <div class="heading">
-      <h1>本地测试链</h1>
-      <p>三节点单进程模拟。Q 仅供测试，无实际价值。重启服务将重置钱包、区块和交易池。</p>
+      <h1>Local testnet</h1>
+      <p>Three simulated nodes share one process. Q has no monetary value. Restarting clears wallets, blocks and mempools.</p>
     </div>
     <div id="error" role="alert" hidden></div>
     <div class="grid" id="work" hidden>
-      <section class="ledger" aria-label="节点及区块">
+      <section class="ledger" aria-label="Nodes and blocks">
         <div class="tools">
-          <div class="switch" id="nodes" role="group" aria-label="切换节点"></div>
+          <div class="switch" id="nodes" role="group" aria-label="Select a node"></div>
           <div class="actions">
             <span id="networkStatus" role="status" class="muted"></span>
             <button id="connectBtn" class="secondary"><svg><use href="#power"/></svg><span></span></button>
             <button id="syncBtn" class="secondary"><svg><use href="#sync"/></svg><span></span></button>
-            <button id="verifyBtn" class="secondary"><svg><use href="#shield"/></svg>验证全链</button>
+            <button id="verifyBtn" class="secondary"><svg><use href="#shield"/></svg>Verify chain</button>
           </div>
         </div>
         <div class="hero">
@@ -66,21 +66,21 @@
             <g transform="translate(101 131) scale(.68)"><use href="#box"/></g>
           </svg>
           <div class="stats">
-            <div>区块高度<strong id="height"></strong></div>
-            <div>已发行总量<strong><span id="supply"></span> <small>Q</small></strong></div>
+            <div>Block height<strong id="height"></strong></div>
+            <div>Total supply<strong><span id="supply"></span> <small>Q</small></strong></div>
           </div>
           <div class="tip">
-            <span>累计工作量 <b id="chainWork"></b></span>
-            <span>链尖哈希 <span id="tip"></span></span>
+            <span>Chainwork <b id="chainWork"></b></span>
+            <span>Tip hash <span id="tip"></span></span>
           </div>
         </div>
         <section class="panel pool" aria-labelledby="poolTitle">
           <div class="subtitle">
-            <h2 id="poolTitle">本地交易池</h2>
-            <span class="pool-size" aria-live="polite"><b id="pendingCount"></b> 笔待确认</span>
+            <h2 id="poolTitle">Local mempool</h2>
+            <span class="pool-size" aria-live="polite"><b id="pendingCount"></b> pending</span>
           </div>
           <div id="pending"></div>
-          <p class="muted" id="poolHint" hidden>待确认交易会占用整笔输入，找零确认后才可使用。同步后，节点将重新核对交易池。</p>
+          <p class="muted" id="poolHint" hidden>Pending payments reserve entire inputs. You can spend change after confirmation. Each sync rechecks the mempool.</p>
           <div class="relay">
             <span id="peerPool" class="muted"></span>
             <button id="relayBtn" type="button" class="link"><svg><use href="#sync"/></svg><span></span></button>
@@ -88,41 +88,41 @@
         </section>
         <div class="panel explorer">
           <div class="subtitle">
-            <h2>区块浏览器</h2><a id="export" class="link" download>导出账本</a>
-            <button id="latest" class="link">回到最新</button>
-            <button id="previous" class="icon-btn" aria-label="较新区块"><svg class="flip"><use href="#right"/></svg></button>
-            <button id="next" class="icon-btn" aria-label="较早区块"><svg><use href="#right"/></svg></button>
+            <h2>Block explorer</h2><a id="export" class="link" download>Export ledger</a>
+            <button id="latest" class="link">Latest</button>
+            <button id="previous" class="icon-btn" aria-label="Newer block"><svg class="flip"><use href="#right"/></svg></button>
+            <button id="next" class="icon-btn" aria-label="Older block"><svg><use href="#right"/></svg></button>
           </div>
-          <div id="track" aria-label="选择区块"></div>
+          <div id="track" aria-label="Select a block"></div>
           <div id="detail"></div>
         </div>
       </section>
-      <section class="side" aria-label="钱包操作">
+      <section class="side" aria-label="Wallet controls">
         <div class="panel accounts">
-          <div class="subtitle"><h2>测试钱包</h2><span class="muted" id="balanceLabel"></span></div>
+          <div class="subtitle"><h2>Test wallets</h2><span class="muted" id="balanceLabel"></span></div>
           <div id="balances"></div>
         </div>
         <form class="panel" id="transfer">
           <div class="tabs">
-            <button type="button" id="tabSend" aria-pressed="true"><svg><use href="#send"/></svg>转账</button>
-            <button type="button" id="tabMine" aria-pressed="false"><svg><use href="#pick"/></svg>挖矿</button>
+            <button type="button" id="tabSend" aria-pressed="true"><svg><use href="#send"/></svg>Send</button>
+            <button type="button" id="tabMine" aria-pressed="false"><svg><use href="#pick"/></svg>Mine</button>
           </div>
           <div id="fields">
             <div class="pair">
-              <label>付款方<select id="from"></select></label>
-              <label>收款方<select id="to"></select></label>
+              <label>From<select id="from"></select></label>
+              <label>To<select id="to"></select></label>
             </div>
             <div class="amount-caption">
-              <label for="amount">转账金额</label>
+              <label for="amount">Amount</label>
               <span id="availableBalance" aria-live="polite" hidden></span>
             </div>
             <div class="amount">
-              <input id="amount" inputmode="decimal" required value="10" placeholder="最多 8 位小数" maxlength="18" pattern="[0-9]+([.][0-9]{1,8})?">
-              <span>Q</span><button id="max" type="button" class="link">全部</button>
+              <input id="amount" inputmode="decimal" required value="10" placeholder="Up to 8 decimals" maxlength="18" pattern="[0-9]+([.][0-9]{1,8})?">
+              <span>Q</span><button id="max" type="button" class="link">Max</button>
             </div>
-            <label class="queue-option"><input type="checkbox" id="queue">仅加入交易池，稍后手动挖矿</label>
+            <label class="queue-option"><input type="checkbox" id="queue">Queue for later mining</label>
           </div>
-          <label id="rewardLabel">挖矿奖励接收人<select id="miner"></select></label>
+          <label id="rewardLabel">Mining reward recipient<select id="miner"></select></label>
           <p class="muted" id="hint"></p>
           <button type="submit" id="submit"></button>
           <p id="formError" role="alert" hidden></p>

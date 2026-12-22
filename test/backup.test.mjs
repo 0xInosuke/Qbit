@@ -7,9 +7,9 @@ import { createWallet } from '../wallet.mjs';
 
 const wallet = createWallet();
 const recipient = createWallet();
-const passphrase = '十二个字符只用来测试备份';
+const passphrase = 'test-only-12';
 const backup = createBackup(wallet, passphrase);
-const failure = { message: '无法恢复钱包，请检查口令和备份文件' };
+const failure = { message: 'Could not restore the wallet. Check the passphrase and backup file.' };
 
 test('encrypted JSON round-trip restores a signing wallet that spends prior rewards', () => {
   const chain = new Chain();
@@ -42,7 +42,7 @@ test('fresh salt and nonce produce distinct backups for the same wallet and pass
 });
 
 test('incorrect password, changed address, ciphertext or tag all report the same error', () => {
-  assert.throws(() => restoreBackup(backup, passphrase + '错'), failure);
+  assert.throws(() => restoreBackup(backup, passphrase + 'x'), failure);
   assert.throws(() => restoreBackup({ ...backup, address: recipient.address }, passphrase), failure);
   for (const field of ['ciphertext', 'tag']) {
     const bytes = Buffer.from(backup[field], 'base64');
@@ -60,13 +60,13 @@ test('reject unknown formats, extra fields, invalid lengths and non-canonical ba
     assert.throws(() => restoreBackup(value, passphrase), failure);
   }
   assert.throws(() => createBackup({ ...wallet, address: recipient.address }, passphrase),
-    { message: '钱包备份失败' });
+    { message: 'Wallet backup failed' });
 });
 
 test('password length counts Unicode code points, with both bounds inclusive', () => {
-  for (const invalid of [null, 12, '短'.repeat(11), '🌙'.repeat(11), '密'.repeat(257)]) {
-    assert.throws(() => createBackup(wallet, invalid), /12 至 256/);
-    assert.throws(() => restoreBackup(backup, invalid), /12 至 256/);
+  for (const invalid of [null, 12, 'a'.repeat(11), '🌙'.repeat(11), 'b'.repeat(257)]) {
+    assert.throws(() => createBackup(wallet, invalid), /12 to 256/);
+    assert.throws(() => restoreBackup(backup, invalid), /12 to 256/);
   }
   const long = '🌙'.repeat(256);
   assert.equal(restoreBackup(createBackup(wallet, long), long).address, wallet.address);

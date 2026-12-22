@@ -12,24 +12,24 @@ import { loadChain, MAX_LEDGER_BYTES, readJsonFile, saveChain, savePublicJson } 
 
 const HOST = '127.0.0.1';
 const CONNECT_MS = 5000;
-const help = `Qbit 0.6 · 私有测试节点
-node peer.mjs --file <账本文件> [--port <端口>] [--init] [--pull <端口或私网IP:端口>] [--delta] [--follow] [--mine <地址>] [--pool] [--relay] [--tx <签名交易文件>] [--link <目录>]
---init     创建新账本，拒绝覆盖。读取已有文件时无需此项。
---port     监听端口，默认仅限 127.0.0.1，默认 0 由系统分配。
---pull     最多指定 4 个来源。多个私网对端时须用已配置的 IPv4:端口。
---delta    配合 --pull，仅请求共同祖先之后的区块。对端返回 404 时回退到完整账本。
---follow   配合 --pull，每隔 5 秒再次拉取。对方离线时保留原账本。
---mine     完成首次同步后，为指定的测试地址挖一个区块。
---tx       加入一笔离线签名交易，可重复。需 --pool 或 --mine。
---pool     用账本旁的 .pending 文件保存交易池，重启时重新验证。
---relay    需 --pool。允许已同步的对端拉取待确认交易，拉取账本时也会尝试接收。
---link     使用预配的私网双向 TLS，限制对端地址和证书。
-GET /status 查看状态 · GET /blocks 下载账本 · GET /sync?have=… 增量同步 · Ctrl+C 停止`;
+const help = `Qbit 0.6 · Private testnet node
+node peer.mjs --file <ledger-file> [--port <port>] [--init] [--pull <port-or-private-IPv4:port>] [--delta] [--follow] [--mine <address>] [--pool] [--relay] [--tx <signed-transaction-file>] [--link <directory>]
+--init     Create a ledger without overwriting an existing file. Omit when opening a ledger.
+--port     Listen on this port (default 0 lets the OS choose). Binds to 127.0.0.1 by default.
+--pull     Specify up to 4 sources. With multiple private peers, use a configured IPv4:port.
+--delta    With --pull, request blocks after the common ancestor. Fall back to the full ledger on HTTP 404.
+--follow   Repeat --pull every 5 seconds. Keep the local ledger if a peer goes offline.
+--mine     Mine one block for the given test address after the initial sync.
+--tx       Add an offline-signed transaction. May be repeated. Requires --pool or --mine.
+--pool     Save the mempool in a .pending file next to the ledger and revalidate it on restart.
+--relay    With --pool, serve pending transactions to synced peers and request them during ledger sync.
+--link     Use private mutual TLS with pinned peer addresses and certificates.
+GET /status for status · GET /blocks for the ledger · GET /sync?have=… for deltas · Ctrl+C to stop`;
 
 function portNumber(value, allowZero) {
   if (typeof value !== 'string' || !/^(0|[1-9]\d{0,4})$/.test(value) ||
       Number(value) > 65535 || (!allowZero && Number(value) === 0)) {
-    throw new Error('端口必须是有效的十进制端口号');
+    throw new Error('Specify a valid decimal port number');
   }
   return Number(value);
 }
@@ -37,23 +37,23 @@ function portNumber(value, allowZero) {
 // Resolve every destination against a local allowlist before the first request.
 // Bare port numbers always mean loopback or the only pinned peer in a pair.
 export function resolveSources(inputs, link, listenPort) {
-  if (inputs.length > 4) throw new Error('--pull 最多指定 4 个来源');
+  if (inputs.length > 4) throw new Error('--pull accepts at most 4 sources');
   const used = new Set();
   return inputs.map(input => {
     const split = input.split(':');
     const port = portNumber(split.at(-1), false);
     let route = null;
     if (!link) {
-      if (split.length !== 1) throw new Error('指定私网地址需先配置 --link');
-      if (port === listenPort) throw new Error('不能向本节点请求同步');
+      if (split.length !== 1) throw new Error('Configure --link before specifying a private address');
+      if (port === listenPort) throw new Error('Cannot sync from this node itself');
     } else {
-      if (split.length === 1 && !link.remote) throw new Error('多个对端时请指定私网 IP:端口');
+      if (split.length === 1 && !link.remote) throw new Error('Specify a private IP:port when using multiple peers');
       const ip = split.length === 1 ? link.remote : split[0];
-      if (split.length > 2 || !privateIP(ip)) throw new Error('请指定有效的私网 IPv4:端口');
+      if (split.length > 2 || !privateIP(ip)) throw new Error('Specify a valid private IPv4 address and port');
       route = link.forPeer(ip);
     }
     const endpoint = (route?.remote ?? HOST) + ':' + port;
-    if (used.has(endpoint)) throw new Error('重复的同步来源');
+    if (used.has(endpoint)) throw new Error('Duplicate sync source');
     used.add(endpoint);
     return { port, link:route, endpoint };
   });
@@ -73,7 +73,7 @@ async function requestJson(port, link, path, signal, limit = MAX_LEDGER_BYTES) {
     if (link) request.once('socket', socket => {
       if (!socket.connecting) return;
       const timer = setTimeout(() => {
-        const err = new Error('私网 TCP 连接超时');
+        const err = new Error('Private TCP connection timed out');
         err.code = 'ETIMEDOUT';
         request.destroy(err);
       }, CONNECT_MS);
@@ -84,15 +84,15 @@ async function requestJson(port, link, path, signal, limit = MAX_LEDGER_BYTES) {
   });
   try {
     if (response.statusCode !== 200) {
-      const error = new Error('对方没有返回有效的 JSON 数据，HTTP ' + response.statusCode);
+      const error = new Error('Peer did not return valid JSON. HTTP ' + response.statusCode);
       error.statusCode = response.statusCode;
       throw error;
     }
     if (response.headers['content-type']?.split(';')[0] !== 'application/json' ||
         (response.headers['content-encoding'] ?? 'identity') !== 'identity') {
-      throw new Error('对方没有返回有效的 JSON 数据');
+      throw new Error('Peer did not return valid JSON');
     }
-    const tooLarge = () => new Error(limit === MAX_LEDGER_BYTES ? '对方账本超过 16 MiB' : '交易池数据过大');
+    const tooLarge = () => new Error(limit === MAX_LEDGER_BYTES ? 'Peer ledger exceeds 16 MiB' : 'Mempool data too large');
     if (Number(response.headers['content-length']) > limit) throw tooLarge();
     let bytes = 0;
     const chunks = [];
@@ -138,7 +138,7 @@ export async function chooseChain(local, sources, delta, signal) {
         height:candidate.height, work:String(work) };
     } catch (error) {
       signal.throwIfAborted();
-      if (sources.length > 1) console.error('跳过不可用的同步来源', endpoint, error.message);
+      if (sources.length > 1) console.error('Skipping unavailable sync source', endpoint, error.message);
       return { endpoint, ok:false, reason:failureReason(error) };
     }
   }));
@@ -152,7 +152,7 @@ export async function chooseChain(local, sources, delta, signal) {
     sources: reports,
   };
   if (sources.length && !valid.length) {
-    const error = new Error('没有通过验证的可用来源');
+    const error = new Error('No available source passed validation');
     error.stats = stats;
     throw error;
   }
@@ -189,7 +189,7 @@ async function pullPending(pool, chain, sources, signal, stats) {
     } catch (error) {
       signal.throwIfAborted();
       stats.relayFailures++;
-      if (error.statusCode !== 404) console.error('接收交易池未完成。', error.message);
+      if (error.statusCode !== 404) console.error('Mempool sync incomplete.', error.message);
     }
   }
 }
@@ -201,9 +201,9 @@ export function persist(file, candidate, expectedTip) {
   const fd = openSync(lock, 'wx', 0o600);
   try {
     if (expectedTip === null) {
-      if (lstatSync(file, { throwIfNoEntry: false })) throw new Error('账本已经存在，拒绝覆盖');
+      if (lstatSync(file, { throwIfNoEntry: false })) throw new Error('Refusing to overwrite an existing ledger');
     } else if (loadChain(file).tip !== expectedTip) {
-      throw new Error('账本已被其他进程修改，请重新加载');
+      throw new Error('Another process changed the ledger. Reload it before continuing.');
     }
     saveChain(file, candidate);
   } finally {
@@ -221,17 +221,17 @@ async function run() {
     tx: { type: 'string', multiple: true }, follow: { type: 'boolean' }, mine: { type: 'string' }, help: { type: 'boolean' },
   } });
   if (values.help) return console.log(help);
-  if (!values.file) throw new Error('请用 --file 指定账本路径，或用 --help 查看用法');
+  if (!values.file) throw new Error('Specify the ledger path with --file or use --help for instructions');
   const file = resolve(values.file);
   const port = portNumber(values.port, true);
   const link = values.link === undefined ? null : loadLink(values.link);
   const sources = resolveSources(values.pull ?? [], link, port);
-  if ((values.follow || values.delta) && !sources.length) throw new Error('--follow 和 --delta 需指定 --pull 来源');
-  if (values.relay && !values.pool) throw new Error('--relay 需开启 --pool');
-  if (values.tx && !values.mine && !values.pool) throw new Error('--tx 需要 --mine 或 --pool');
+  if ((values.follow || values.delta) && !sources.length) throw new Error('--follow and --delta require a --pull source');
+  if (values.relay && !values.pool) throw new Error('--relay requires --pool');
+  if (values.tx && !values.mine && !values.pool) throw new Error('--tx requires --mine or --pool');
   const host = link?.host ?? HOST;
   if (values.init && lstatSync(file, { throwIfNoEntry: false })) {
-    throw new Error('账本已经存在，拒绝覆盖');
+    throw new Error('Refusing to overwrite an existing ledger');
   }
 
   let chain = values.init ? new Chain() : loadChain(file);
@@ -242,13 +242,13 @@ async function run() {
   const pool = new Mempool();
   const poolFile = file + '.pending';
   if (values.pool && lstatSync(poolFile, { throwIfNoEntry: false })) {
-    if (values.init) throw new Error('同名交易池已存在，拒绝覆盖');
+    if (values.init) throw new Error('Refusing to overwrite an existing mempool file');
     const cached = readJsonFile(poolFile, MAX_POOL_WIRE_BYTES);
     if (cached?.format !== 'qbit-mempool-v1' || !Array.isArray(cached.entries) || cached.entries.length > MAX_POOL_ENTRIES) {
-      throw new Error('交易池文件无效');
+      throw new Error('Invalid mempool file');
     }
     const { skipped } = pool.merge(chain, cached.entries);
-    if (skipped) console.error('剔除失效的缓存交易', skipped);
+    if (skipped) console.error('Discarded invalid cached transactions', skipped);
   }
   const initial = await pull();
   let sync = initial.stats;
@@ -260,7 +260,7 @@ async function run() {
   if (values.relay) await pullPending(pool, chain, initial.matching, signal, sync);
   if (values.mine !== undefined) {
     const batch = pool.select(chain);
-    if (!values.pool && batch.length !== pool.size) throw new Error('交易超过单块容量，请使用 --pool');
+    if (!values.pool && batch.length !== pool.size) throw new Error('Transactions exceed the capacity of one block. Use --pool.');
     chain.mine(values.mine, batch);
     pool.reconcile(chain);
   }
@@ -313,7 +313,7 @@ async function run() {
 
   function flushPool() {
     try { savePool(); }
-    catch (error) { console.error('交易池缓存写入失败。', error.message); }
+    catch (error) { console.error('Failed to write the mempool cache.', error.message); }
   }
 
   let timer;
@@ -339,7 +339,7 @@ async function run() {
       if (changed || stats.relayAdded) console.log(JSON.stringify(status()));
     } catch (err) {
       if (!stopping && err.stats) sync = err.stats;
-      if (!stopping) console.error('同步未完成，保留本地状态。', err.message);
+      if (!stopping) console.error('Sync incomplete. Keeping the local state.', err.message);
     } finally {
       if (!stopping) timer = setTimeout(refresh, 5000);
     }
@@ -358,7 +358,7 @@ async function run() {
 
 if (import.meta.main) {
   run().catch(error => {
-    console.error('节点启动失败。', error.message);
+    console.error('Node startup failed.', error.message);
     process.exitCode = 1;
   });
 }

@@ -24,8 +24,8 @@ test('pool rejects duplicate and competing spends without mutating the chain or 
   const { chain, a, pool } = fixture();
   const original = structuredClone(a);
   assert.equal(pool.add(chain, a), txid(a));
-  assert.throws(() => pool.add(chain, a), /已在/);
-  assert.throws(() => pool.add(chain, chain.payment(alice, bob.address, UNIT)), /冲突/);
+  assert.throws(() => pool.add(chain, a), /already in/);
+  assert.throws(() => pool.add(chain, chain.payment(alice, bob.address, UNIT)), /conflicts/);
   a.inputs.length = 0;
   pool.snapshot()[0].outputs[0].value = 1;
   pool.select(chain)[0].signature = '';
@@ -41,7 +41,7 @@ test('malformed, oversized and incorrectly signed payments reserve no inputs', (
     { ...a, inputs: [1] }, { ...a, signature: true }, { ...a, outputs: [] },
     { ...a, outputs: [{ ...a.outputs[0], address: bob.address }, a.outputs[1]] },
   ]) assert.throws(() => pool.add(chain, bad));
-  assert.throws(() => pool.add(chain, { ...a, signature: 'a'.repeat(1_000_000) }), /交易过大/);
+  assert.throws(() => pool.add(chain, { ...a, signature: 'a'.repeat(1_000_000) }), /Transaction too large/);
   assert.equal(pool.size, 0);
   assert.equal(pool.bytes, 0);
   assert.equal(pool.add(chain, a), txid(a));
@@ -55,7 +55,7 @@ test('capacity is checked by count and exact encoded byte size', () => {
   for (const options of [{ maxCount: 1 }, { maxBytes: bytes(a) + bytes(b) - 1 }]) {
     const pool = new Mempool(options);
     pool.add(chain, a);
-    assert.throws(() => pool.add(chain, b), /已满/);
+    assert.throws(() => pool.add(chain, b), /full/);
     assert.deepEqual(pool.snapshot(), [a]);
     assert.equal(pool.bytes, bytes(a));
   }

@@ -17,7 +17,7 @@ function checkPassphrase(text) {
     const length = Array.from(text).length;
     if (length >= 12 && length <= 256) return;
   }
-  throw new Error('备份口令须为 12 至 256 个字符');
+  throw new Error('The backup passphrase must contain 12 to 256 characters');
 }
 
 // Version 1 fixes the work factor locally. Files never supply KDF parameters.
@@ -69,7 +69,7 @@ export function createBackup(wallet, passphrase) {
       ...header, ciphertext: encrypted.toString('base64'), tag: cipher.getAuthTag().toString('base64'),
     };
   } catch {
-    throw new Error('钱包备份失败');
+    throw new Error('Wallet backup failed');
   } finally {
     secret?.fill(0);
     key?.fill(0);
@@ -100,7 +100,7 @@ export function restoreBackup(backup, passphrase) {
     if (wallet.address !== backup.address) throw new Error();
     return wallet;
   } catch {
-    throw new Error('无法恢复钱包，请检查口令和备份文件');
+    throw new Error('Could not restore the wallet. Check the passphrase and backup file.');
   } finally {
     secret?.fill(0);
     key?.fill(0);

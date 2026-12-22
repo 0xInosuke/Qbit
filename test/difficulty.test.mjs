@@ -23,7 +23,7 @@ test('legacy headers, example checkpoint and 12-bit work remain valid through he
   assert.equal(blocks[2].hash, '000854c583bc313395e94e76fea575956a83092fd41012dd76cb337d18545794');
   for (const block of blocks) assert.deepEqual(Object.keys(block).sort(), Object.keys(GENESIS).sort());
   blocks[4].bits = 12;
-  assert.throws(() => Chain.fromSnapshot(blocks), /字段/);
+  assert.throws(() => Chain.fromSnapshot(blocks), /fields/);
 });
 
 test('targets include partial nibbles and retarget thresholds are inclusive and bounded', () => {
@@ -46,18 +46,18 @@ test('activation requires integer timestamps, strict progress and bounded future
   t.mock.method(Date, 'now', () => 1000 * now);
   const chain = Chain.fromSnapshot(base.snapshot());
   for (const bad of [0, -1, '123', null, 1.2, NaN, now + 121]) {
-    assert.throws(() => chain.mine(miner, [], bad), /时间戳/);
+    assert.throws(() => chain.mine(miner, [], bad), /timestamps/);
   }
   assert.equal(chain.height, 4);
   assert.equal(chain.mine(miner).timestamp, now);
-  assert.throws(() => chain.mine(miner, [], now), /时间戳/);
+  assert.throws(() => chain.mine(miner, [], now), /timestamps/);
   assert.equal(chain.mine(miner).timestamp, now + 1);
   assert.equal(chain.mine(miner, [], now + 120).timestamp, now + 120);
-  assert.throws(() => chain.mine(miner), /时间戳/);
+  assert.throws(() => chain.mine(miner), /timestamps/);
   assert.equal(chain.verify(), true);
   const blocks = chain.snapshot();
   blocks[7].timestamp++;
-  assert.throws(() => Chain.fromSnapshot(blocks), /时间戳/);
+  assert.throws(() => Chain.fromSnapshot(blocks), /timestamps/);
 });
 
 test('replay verifies timestamp commitment, field set and expected difficulty', () => {
@@ -65,12 +65,12 @@ test('replay verifies timestamp commitment, field set and expected difficulty', 
   chain.mine(miner, [], 1000);
   chain.mine(miner, [], 1001);
   for (const [mutate, reason] of [
-    [b => { delete b.timestamp; }, /字段/],
-    [b => { delete b.bits; }, /字段/],
-    [b => { b.bits = 11; }, /难度/],
-    [b => { b.bits = '12'; }, /难度/],
-    [b => { b.timestamp = 1000; }, /时间戳/],
-    [b => { b.timestamp = 1002; }, /工作量证明/],
+    [b => { delete b.timestamp; }, /fields/],
+    [b => { delete b.bits; }, /fields/],
+    [b => { b.bits = 11; }, /difficulty/],
+    [b => { b.bits = '12'; }, /difficulty/],
+    [b => { b.timestamp = 1000; }, /timestamps/],
+    [b => { b.timestamp = 1002; }, /proof of work/],
   ]) {
     const blocks = chain.snapshot();
     mutate(blocks.at(-1));
@@ -98,10 +98,10 @@ test('a shorter higher-work branch wins only after full replay, with ties held l
   assert.equal(heavy.work, 10n * 4096n + 8192n);
   assert.equal(light.work, 10n * 4096n + 2n * 2048n);
   const weaker = light.snapshot();
-  assert.throws(() => heavy.sync(weaker), /累计工作量/);
+  assert.throws(() => heavy.sync(weaker), /cumulative work/);
   const bogus = heavy.snapshot();
   bogus.at(-1).bits = 16;
-  assert.throws(() => light.sync(bogus), /难度/);
+  assert.throws(() => light.sync(bogus), /difficulty/);
   assert.deepEqual(light.snapshot(), weaker);
   light.sync(heavy.snapshot());
   assert.equal(light.tip, heavy.tip);
@@ -112,7 +112,7 @@ test('a shorter higher-work branch wins only after full replay, with ties held l
   tied.mine(other, [], 1160);
   tied.mine(other, [], 1180);
   assert.equal(tied.work, heavy.work);
-  assert.throws(() => heavy.sync(tied.snapshot()), /累计工作量/);
+  assert.throws(() => heavy.sync(tied.snapshot()), /cumulative work/);
   assert.equal(heavy.height, 11);
 });
 

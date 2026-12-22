@@ -1,22 +1,24 @@
-# 准备 Qbit 隔离测试环境
+# Set up the isolated Qbit test environment
 
-本工具在一台 x86_64 电脑上启动两台或三台独立的 Linux 虚拟机。每台拥有独立内核、启动标识、内存、虚拟网卡和 ext4 测试磁盘。QEMU 使用 TCG 软件模拟，无需 KVM、管理员权限、TAP 或公网端口。各台虚拟机共享同一物理宿主机，测试无法覆盖实体机架、交换机或宿主机故障。
+Run two or three independent Linux virtual machines (VMs) on one x86_64 computer. Each guest has its own kernel, boot ID, memory, virtual network interface and ext4 test disk. QEMU uses TCG software emulation. It requires no KVM, administrator privileges, TAP interfaces or public ports. All guests share one physical host, so these tests do not cover failures of racks, physical switches or the host itself.
 
-## 构建
+## Build the base image
 
-使用 Debian 13 x86_64，建议预留至少 4 GiB 内存和 2 GiB 可用磁盘空间。准备以下依赖。
+Use Debian 13 on x86_64. Allow at least 4 GiB of memory and 2 GiB of free disk space for the build. Prepare these dependencies.
 
-- Python 3.12 或更高版本、Bash、coreutils、findutils、grep、binutils、xz-utils 和 zstd。
-- Debian 官方包 qemu-system-x86、qemu-system-common、qemu-system-data、seabios、busybox-static、e2fsprogs、linux-image-cloud-amd64 及其依赖。选用 Debian 的 cloud-amd64 内核，脚本要求 ext4 和 virtio PCI 编入内核，virtio 网卡与磁盘驱动作为模块提供。
-- 官方 Node.js 24 LTS，具有原生 ML-DSA-65 支持。实测版本为 24.22.3。
+- Python 3.12 or later, Bash, coreutils, findutils, grep, binutils, xz-utils and zstd.
+- The official Debian packages `qemu-system-x86`, `qemu-system-common`, `qemu-system-data`, `seabios`, `busybox-static`, `e2fsprogs`, `linux-image-cloud-amd64` and their dependencies. Use Debian's cloud-amd64 kernel. The script expects built-in ext4 and virtio PCI support, with virtio network and disk drivers available as modules.
+- An official Node.js 24 LTS build with native ML-DSA-65 support. The lab used 24.22.3.
 
-从包含 `build-base.sh`、`archive.py` 的目录运行。输出目录必须尚不存在，应放在 Git 工作树之外。
+Run the following command in the directory containing `build-base.sh` and `archive.py`. Choose a new output directory outside your Git working tree. It must not exist yet.
 
 ```bash
 bash build-base.sh "$HOME/qbit-vm-tools"
 ```
 
-脚本不下载软件、修改系统配置或安装内核。默认读取当前主机已装的 Debian 包，选择 `/boot` 内最新的 cloud-amd64 内核。也可使用可读的本地 Debian 解包目录，内含 `boot`、`etc` 和 `usr` 子目录。请只使用从可信且经签名验证的 Debian 软件源获取的包。变量 `KVER` 可指定已备好的内核与模块版本，`NODE_BINARY` 可指定 Node 实际可执行文件。示例如下。
+The script does not download software, change system settings or install a kernel. By default, it reads the Debian packages installed on the host and selects the latest cloud-amd64 kernel in `/boot`. You can also point it at a readable directory of unpacked Debian packages with `boot`, `etc` and `usr` subdirectories. Use only packages from trusted Debian repositories whose signatures you have verified.
+
+Set `KVER` to select a specific kernel and matching modules. Set `NODE_BINARY` to the path of the Node executable.
 
 ```bash
 DEBIAN_ROOT="$HOME/debian-packages" \
@@ -25,35 +27,35 @@ NODE_BINARY="$(command -v node)" \
 bash build-base.sh "$HOME/qbit-vm-tools"
 ```
 
-## 使用
+## Use the tools
 
-将生成的目录提供给双机或三机验收程序。目录内包含 `qemu`、`mkfs`、`archive.py`、`base.cpio` 和相关构建产物。启动器引用构建时的 Debian 包目录，运行期间需保留该目录。只在新建、专用的虚拟磁盘镜像上调用 `mkfs`。不要将生成的内核、运行时、磁盘、测试数据或整套目录提交到源码仓库。
+Pass the generated directory to either test runner. It contains `qemu`, `mkfs`, `archive.py`, `base.cpio` and supporting files. The launchers refer to the Debian package directory from the build, so keep that directory available at runtime. Run `mkfs` only on new, dedicated virtual disk images. Keep the kernel, runtime, disks, test data and generated directory out of the source repository.
 
-基础镜像只含最小运行环境。验收程序需另行打包可执行的 `/init` 和待测代码。在客户机的 `/init` 中使用 `. /setup` 挂载 proc、sysfs、devtmpfs，加载 virtio 模块并启动网络接口。每台客户机单独配置地址、挂载磁盘和运行节点。Node 位于 `/bin/node`。该镜像只适用于隔离测试，不应接入公网或用于存放真实钱包。
+The base image contains only a minimal runtime. The runner packages the executable `/init` and the code under test separately. Inside the guest's `/init`, use `. /setup` to mount proc, sysfs and devtmpfs, load the virtio modules and bring up the network interface. Each guest configures its own address, mounts its own disk and runs its own node. Node.js is at `/bin/node`. Use this image only for isolated testing. Keep it off the public internet and never store real wallets on it.
 
-实测基础工具版本为 QEMU 10.0.13、Debian Linux 6.12.117+deb13-cloud-amd64、BusyBox 1.37.0 和 e2fsprogs 1.47.2。不同版本的内核或运行时可能改变生成的镜像与启动时间。
+The recorded runs used QEMU 10.0.13, Debian Linux 6.12.117+deb13-cloud-amd64, BusyBox 1.37.0 and e2fsprogs 1.47.2. Different kernel or runtime versions may change the image and boot time.
 
-## 三机断网恢复验收
+## Test recovery with three VMs
 
-准备好上述基础工具后，在项目根目录运行。建议为三台虚拟机预留 5 GiB 内存与 2 GiB 可用磁盘空间，另需 OpenSSL 命令行。报告路径必须尚不存在。
+After preparing the base tools, run the following command from the project root. For three guests, allow 5 GiB of memory and 2 GiB of free disk space. The host also needs the OpenSSL CLI. The report path must not already exist.
 
 ```sh
 python3 lab/mesh.py "$HOME/qbit-vm-tools" mesh.json
 ```
 
-三台 QEMU 虚拟机各有独立网卡、MAC 地址和磁盘。每次启动使用一对匿名 UNIX 套接字，Python 在这些连接之间转发完整的以太网帧。此网络没有公网端口或外部路由。每台虚拟机只获得自己的私钥及两张预先核对的对端证书。来宾通过串口接收步骤指令，区块和交易由节点经 TLS 1.3 传递。
+Each QEMU guest has its own network interface, MAC address and disk. Each boot uses a pair of anonymous UNIX sockets. Python forwards whole Ethernet frames between the connections. The network has no public ports or external routes. Each guest receives only its own private key and two pinned peer certificates. The runner sends commands over a serial console. The nodes exchange blocks and transactions over TLS 1.3.
 
-1. 只有 A 得到账本及签名文件。B、C 从空白磁盘启动。B 向 A 同步，C 分别向 A 和 B 拉取并验证高度 2 的区块链。
-2. C 正常关机。确认 C 进程已结束后，A 将一笔 7 Q 支付放入交易池。B 同时指定 C 和 A，要求正确识别 C 不可用，向 A 取得待确认签名交易。
-3. B 从本地交易池打包第 3 块。A 同时指定 C 和 B，要求仅从 B 收到 1 个区块，清除已确认支付。
-4. C 从原磁盘重新启动，先在网卡关闭的状态下恢复高度 2。启用网卡，向 A 和 B 分别取得第 3 块。两份数据累计接收 2 个区块副本，本地只新增 1 块。
-5. 每台主机分别读取并复验另外两台主机的完整账本。全部 6 个方向的末块哈希须一致，三份余额均为 43、57、50 Q，交易池为空，确认的签名交易摘要一致。
+1. Only A receives a ledger and a signed transaction file. B and C start with blank disks. B syncs from A. C pulls from both A and B and verifies the chain at height 2.
+2. C shuts down cleanly. Once its process exits, A queues a 7 Q payment. B requests data from C and A in parallel. It must identify C as unavailable and fetch the pending signed transaction from A.
+3. B mines block 3 from its local mempool. A requests data from C and B. It must receive exactly one block from B, none from C, and remove the confirmed payment from its mempool.
+4. C reboots from the same disk. With its interface down, it recovers height 2. Once the interface comes up, C fetches block 3 from both A and B. It counts two received copies and appends only one block.
+5. Each guest fetches and fully verifies both other ledgers. All six checks must yield the same tip hash. Every node must report balances of 43, 57 and 50 Q, an empty mempool and the same digest for the confirmed signed transaction.
 
-该实验通过正常关机复现一台主机不可达的情形。C 的磁盘正常卸载。每个阶段由脚本用实际命令行参数启动节点，未覆盖突然断电、连续运行压力或多台物理宿主机失效。报告保留各节点启动标识、来源有效性、接收数量、余额和 15 份受测文件的摘要，虚拟磁盘和证书在实验结束后清理。
+This scenario makes one guest unreachable through a clean shutdown. C unmounts its disk normally. At each stage, the runner starts the nodes with their actual CLI arguments. The scenario does not cover sudden power loss, sustained load or failures across physical hosts. The report includes boot IDs, source validity, block counts, balances and digests of 15 files under test. The runner removes the virtual disks and certificates afterward.
 
-## 执行双机验收
+## Run the two-VM tests
 
-回到项目根目录，确保本机可用 OpenSSL CLI。报告文件名须为新路径。为临时目录预留至少 1 GiB 可用空间。
+Return to the project root. Ensure that the host has the OpenSSL CLI and at least 1 GiB free in its temporary directory. Choose a new path for each report.
 
 ```sh
 python3 lab/accept.py "$HOME/qbit-vm-tools" basic.json
@@ -61,21 +63,21 @@ python3 lab/accept.py "$HOME/qbit-vm-tools" retarget.json --retarget
 python3 lab/accept.py "$HOME/qbit-vm-tools" relay.json --relay
 ```
 
-每条命令都创建全新的临时磁盘和 TLS 证书。两张虚拟网卡只通过专用的 UNIX socketpair 互通，没有通往外网的默认路由。虚拟机不挂载宿主机目录。A 从高度 2 的账本启动。B 从空磁盘启动，经双向 TLS 连接，使用 `--delta` 从 A 拉取创世块之后的两个区块。每轮验收都重启一次 B，核对启动标识发生变化，并在最后让双方交叉读取、完整复验账本。
+Each command creates fresh temporary disks and TLS certificates. The two virtual network interfaces communicate only through a dedicated UNIX socket pair. They have no default route to an external network. The guests do not mount host directories. A starts with a ledger at height 2. B starts with an empty disk and uses `--delta` over mutual TLS to fetch the two blocks after genesis from A. Each test reboots B once, checks that its boot ID changed and ends with both guests reading and fully verifying each other's ledgers.
 
-### 分叉与重连
+### Forks and reconnection
 
-普通模式和 `--retarget` 模式为两端生成互相冲突的签名支付。程序禁用 B 的网卡，确认无法访问 A，然后让两端分别入池、重启节点并确认各自的支付。B 整机重启后先从独立磁盘恢复原先的分支，再启用网卡，通过 `--delta --pool` 拉取 A 的分支。验收要求两端末块哈希、余额和累计工作量相同，且落败分支的冲突支付没有回到交易池。
+Both the default mode and `--retarget` generate conflicting signed payments for the two nodes. The runner disables B's network interface and confirms that A is unreachable. Each node queues its own payment, restarts and confirms that payment. After a full VM reboot, B recovers its original branch from its own disk before enabling its network interface. It then pulls A's branch with `--delta --pool`. Both nodes must end with the same tip hash, balances and cumulative work. The conflicting payment from the losing branch must stay out of the mempool.
 
-普通模式比较等难度分支，最终高度应为 4。调难模式在虚拟机中真实计算工作量证明，使用人为设定的 5 秒与 20 秒区块间隔触发调难。A 高度 11、累计工作量 49,152，B 高度 12、累计工作量 45,056。B 必须采用 A 的分支，三个地址余额依次为 43、507、0 Q。
+The default mode compares branches with the same difficulty and should finish at height 4. In retarget mode, the VMs compute real proof of work using controlled timestamp intervals of 5 and 20 seconds to trigger difficulty changes. A reaches height 11 with 49,152 units of work. B reaches height 12 with 45,056 units of work. B must adopt A's branch. The three balances must be 43, 507 and 0 Q.
 
-### 交易转发与离线恢复
+### Transaction relay and offline recovery
 
-`--relay` 与 `--retarget` 互斥。仅 A 预置一笔 7 Q 的签名支付，B 不接收任何预置交易文件。
+Choose either `--relay` or `--retarget`. They are mutually exclusive. Only A starts with a signed 7 Q payment. B receives no preloaded transaction file.
 
-1. A 用 `--pool --relay --tx` 导入已签名支付。B 在首次拉取区块时启用 `--pool --relay` 并将待确认交易存入磁盘。
-2. B 关机再启动。程序在网卡关闭时检查磁盘中的交易池，再单独启动节点，验证它能够离线恢复这笔交易。
-3. B 开启网卡后，直接使用本地交易池挖出第 3 块。A 通过增量同步只接收这一个新区块。验收要求两端交易池均为空，三个地址余额依次为 43、57、50 Q。
-4. 验收程序对包含签名的完整交易 JSON 计算 SHA-256，核对 A 的原始文件、双方交易池、B 重启前后的副本和两端第 3 块中的支付是否完全一致。报告中的 `pendingSHA256` 与 `minedSHA256` 是这些内容摘要，和协议使用的交易 ID 分开记录。
+1. A imports the signed payment with `--pool --relay --tx`. B enables `--pool --relay` during its initial block pull and saves the pending transaction to disk.
+2. B shuts down and reboots. While the network interface is down, the runner checks the mempool on disk, then starts the node separately to verify offline recovery of the transaction.
+3. After enabling its network interface, B mines block 3 directly from its local mempool. A receives only that one new block through incremental sync. Both mempools must be empty and the balances must be 43, 57 and 50 Q.
+4. The runner computes SHA-256 over the full transaction JSON, including the signature. It compares A's original file, both mempools, B's copies before and after the reboot, and the payment in block 3 on both nodes. The report records those content digests as `pendingSHA256` and `minedSHA256`, separately from the protocol transaction ID.
 
-任何校验失败均以非零状态退出。报告记录各阶段的启动标识、末块哈希、累计工作量、余额、增量接收的区块数和受测代码摘要。每次重跑会产生新的地址、签名和哈希。验收完成后，虚拟机关闭，临时磁盘和临时证书清理。此工具只应在专用本地环境使用。
+Any failed check produces a nonzero exit status. The reports include boot IDs, tip hashes, cumulative work, balances, counts of blocks received through incremental sync and digests of the code under test. Each run generates fresh addresses, signatures and hashes. After each test the VMs shut down and the runner removes temporary disks and certificates. Use these tools only in a dedicated local environment.

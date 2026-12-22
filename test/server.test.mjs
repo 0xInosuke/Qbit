@@ -64,7 +64,7 @@ test('demo queues a signed payment without immediate settlement and reconciles c
   assert.equal(initial.height, 1);
   assert.equal(initial.work, '4096');
   assert.deepEqual(initial.balances, ['50', '0', '0']);
-  assert.throws(() => lab.act(payment), /余额不足/);
+  assert.throws(() => lab.act(payment), /Insufficient funds/);
   lab.act({ ...payment, node: 'B', to: 'Carol' });
   const [a] = lab.act({ action: 'mine', node: 'A', miner: 'Carol' }).nodes;
   assert.equal(a.pending.length, 0);
@@ -88,7 +88,7 @@ test('demo relays only after tip agreement, verifies independently, then syncs o
   assert.equal(auto.receipt.remote, 'C');
   assert.equal(auto.receipt.added, 0);
   assert.equal(auto.nodes[1].pending.length, 0);
-  assert.throws(() => lab.act(relay), /末块哈希/);
+  assert.throws(() => lab.act(relay), /tip hashes/);
   const initial = lab.act({ action: 'sync', node: 'B' });
   assert.equal(initial.receipt.receivedBlocks, 1);
   assert.equal(initial.nodes[1].pending.length, 0);
@@ -134,8 +134,8 @@ test('third demo node catches up after a payment is relayed and mined during its
   act('C','sync');
   const [, , before] = act('C','offline').nodes;
   assert.equal(before.online,false);
-  assert.throws(() => act('C','sync'), /断网/);
-  assert.throws(() => act('B','relay',{source:'C'}), /没有在线/);
+  assert.throws(() => act('C','sync'), /offline/);
+  assert.throws(() => act('B','relay',{source:'C'}), /No source nodes are online/);
   act('A','queue',{from:'Alice',to:'Bob',amount:'7'});
   const received = act('B','relay');
   assert.equal(received.receipt.remote,'A');
@@ -166,19 +166,19 @@ test('the demo respects disconnected forks and explicit source choice when more 
   act('C','offline');
   act('C','mine',{miner:'Bob'});
   act('C','mine',{miner:'Bob'});
-  assert.throws(() => act('B','sync',{source:'B'}), /其他有效/);
-  assert.throws(() => act('B','sync',{source:'D'}), /其他有效/);
+  assert.throws(() => act('B','sync',{source:'B'}), /different valid/);
+  assert.throws(() => act('B','sync',{source:'D'}), /different valid/);
   assert.equal(act('B','sync').receipt.remote,'A');
   act('C','online');
-  assert.throws(() => act('B','sync',{source:'A'}), /工作量/);
+  assert.throws(() => act('B','sync',{source:'A'}), /work/);
   const rejoined = act('B','sync');
   assert.equal(rejoined.receipt.remote,'C');
   assert.equal(rejoined.nodes[1].height,3);
   assert.deepEqual(rejoined.nodes[1].balances,['50','100','0']);
   act('C','offline');
   act('A','offline');
-  assert.throws(() => act('B','sync'),/没有在线/);
-  assert.throws(() => act('B','relay'),/没有在线/);
+  assert.throws(() => act('B','sync'),/No source nodes are online/);
+  assert.throws(() => act('B','relay'),/No source nodes are online/);
   assert.equal(act('C','verify').nodes[2].height,3);
 });
 
@@ -190,7 +190,7 @@ test('same-tip demo peers contribute at most one copy of the same payment', asyn
   lab.act({ node:'A', action:'queue', from:'Alice', to:'Bob', amount:'7' });
   lab.act({ node:'B', action:'relay', source:'A' });
   const result = lab.act({ node:'C', action:'relay' });
-  assert.equal(result.receipt.remote,'A、B');
+  assert.equal(result.receipt.remote,'A and B');
   assert.equal(result.receipt.added,1);
   assert.equal(result.receipt.skipped,1);
   assert.equal(result.nodes[2].pending.length,1);

@@ -38,11 +38,11 @@ export function simulate(seed = 202609) {
 
 if (import.meta.main) {
   const run = simulate();
-  console.log('模拟出块，种子 %d，每阶段 %d 块，目标间隔 %d 秒。', run.seed, run.blocksPerPhase, run.targetSeconds);
+  console.log('Simulating block production with seed %d, %d blocks per phase and a target interval of %d seconds.', run.seed, run.blocksPerPhase, run.targetSeconds);
   console.table(run.results.map(row => ({
-    '算力倍数': row.rate, '起始位数': row.firstBits, '结束位数': row.lastBits,
-    '最低位数': row.minBits, '最高位数': row.maxBits,
-    '固定难度平均秒数': row.fixedSeconds.toFixed(2), '调整后平均秒数': row.adjustedSeconds.toFixed(2),
+    'Hash rate multiplier': row.rate, 'Initial bits': row.firstBits, 'Final bits': row.lastBits,
+    'Min bits': row.minBits, 'Max bits': row.maxBits,
+    'Fixed mean (s)': row.fixedSeconds.toFixed(2), 'Retargeted mean (s)': row.adjustedSeconds.toFixed(2),
   })));
-  console.log('最后两个阶段模拟触及难度上下限时的表现。');
+  console.log('The final two phases show what happens at the upper and lower difficulty limits.');
 }

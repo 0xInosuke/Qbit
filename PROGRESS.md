@@ -1,95 +1,107 @@
-# Qbit 私有测试网开发日志
+# Qbit private testnet development log
 
-## 2026-12-22 14 时 · 新加坡时间
+The entries below describe the results and scope of each run at the time. Local development commit IDs refer to the original Git history. The first public v0.6 source snapshot was published later as [fce3866](https://github.com/blockchainjd/Qbit/commit/fce3866f177abcda154fdc810f98bf7a0bd65df7). Each lab run generates fresh test wallets, signatures and tip hashes. Historical hashes here identify the original runs. The linked evidence files for a release may reflect a later rerun.
 
-**Qbit v0.6 已完成三节点私网组网、单节点离线期间的支付确认和恢复追赶。** 基线为 `f6c27e7`。本轮代码与验收记录为 `a3f70e0`。可打开 [验收报告](plan.html) 查看本轮结果。
+## 2026-12-22, 15:00 Singapore time · English edition
 
-### 变化与验证
+Qbit v0.6 now uses English throughout the web demo, offline wallet, node commands, validation messages, test assertions, setup guides and acceptance report. The network identifier, transaction encoding, block format and consensus rules are unchanged. The [original example ledger](example.json) still verifies at height 2 with a supply of 100 Q.
 
-- 用 `node lab/create-mesh.mjs` 生成 2 至 5 个节点的配置，分别校验各私网对端的地址与证书。一个节点可并行向最多四个预先登记的来源请求账本。指定顺序用于解决工作量相同且均优于本地的候选分支之间的选择。保留原双节点配置和本机回环模式。
-- 首轮三机演练发现一个已关机的对端会等满 30 秒。为 TCP 建连加入 5 秒上限，保留单请求 30 秒预算。复验时 A、B 均能记录 C 的连接超时，继续使用通过验证的来源。
-- [最终三机演练](evidence/v0.6/mesh.json) 使用三个独立内核、网卡和 ext4 磁盘。仅 A 预置高度 2 的账本和签名文件。B、C 首次联网后同步到高度 2。C 正常关机后，B 从 A 收到 7 Q 的支付并在第 3 块确认，A 接收一个区块。C 重新启动后先在断网时读盘，重连后分别向 A、B 获取同一新区块，本地仅追加一次。
-- 6 个方向的交叉复验成功。三台主机末块哈希均为 `00009c610d56a05422e447689f10849762f29cbcd0974367c6b2429f0fc18685`，累计工作量为 12,288，三个地址余额 43、57、50 Q，待确认交易数为 0。另有 [同难度分叉](evidence/v0.6/basic.json)、[不同难度分叉](evidence/v0.6/retarget.json) 和 [交易转发](evidence/v0.6/relay.json) 三轮旧版双节点配置复验通过。
-- 网页加入 A、B、C 的独立连接状态和手动断网、重连按钮。Chromium 实测多来源交易接收、分叉换链与离线挖矿，在 320、390、820、1024、1320 像素五种视口下复核。网页属于单进程模拟，实际跨主机验证由虚拟机独立执行。
-- 第一轮自动化回归中有一项旧测试仍假设 B 只有 A 一个来源。更新用例分别断言 B 可以向同链的 C 拉取空队列、不能越过末块检查从 A 接收交易。复跑 8 项网页端测试后，以 Node.js 24.22.3 执行 `node --test --test-isolation=none --test-reporter=spec`，[最终 91 项通过](evidence/v0.6/regression.txt)，0 失败、0 跳过，比 v0.5 增加 14 项。运行 `node lab/verify-evidence.mjs` 可对照 16 个受测文件及上述 4 轮演练。
+- All [91 regression tests](evidence/v0.6/regression.txt) passed on Node.js 24.22.3 with no failures or skips. Chromium checks covered five viewport widths, transaction relay from multiple peers, disconnects, reconnection, a fork and requeuing a payment.
+- We reran the [three-node recovery drill](evidence/v0.6/mesh.json) and the two-node [relay](evidence/v0.6/relay.json), [partition](evidence/v0.6/basic.json) and [difficulty adjustment](evidence/v0.6/retarget.json) drills with the English sources. All four passed. The three VMs agreed at height 3 with cumulative work of 12,288, balances of 43, 57 and 50 Q, and empty mempools. They shared one physical host. The drill used a clean shutdown.
+- `node lab/verify-evidence.mjs` checked the digests of 16 source files, the four sets of recorded events and the regression totals. The original v0.6 [evidence before translation](https://github.com/blockchainjd/Qbit/tree/fce3866f177abcda154fdc810f98bf7a0bd65df7/evidence/v0.6) remains available.
 
-### 交付与下一步
+## 2026-12-22, 14:00 Singapore time
 
-交付文件为 `Qbit-devnet-0.6.zip`、`Qbit-0.6.bundle`、`Qbit-acceptance-0.6.pdf` 和桌面、手机截图。测试网络和临时虚拟机均已关闭，未上传 GitHub 或部署公网。三台虚拟机共享一台物理宿主机。未验证跨物理机容灾或突然掉电。ML-DSA-65 只保护交易签名，节点身份认证采用传统 P-256 证书，未做独立安全审计。
+**Qbit v0.6 demonstrated three-node private networking, payment confirmation while one node was offline and catch-up on its return.** The baseline was `f6c27e7`. Local commit `a3f70e0` contains the code and original acceptance records. See the [acceptance report](plan.html).
 
-下一阶段优先验证异常退出后的账本与交易池恢复，模拟写入期间中断，检查重启能否保留最后一份有效账本、重新验证待确认支付、避免重复确认。随后进行持续同步和资源占用测试。仅在隔离环境使用临时测试币。
+### Changes and verification
+
+- `node lab/create-mesh.mjs` generates configurations for two to five nodes. Each node checks every peer's private address and certificate independently. A node can request a ledger from up to four registered sources in parallel. If multiple candidates beat the local branch but tie with one another, the configured source order breaks the tie. The original two-node configuration and loopback mode still work.
+- In the first three-VM run, a powered-off peer took the full 30 seconds to time out. We added a five-second TCP connection limit while keeping the 30-second total request budget. In the rerun, both A and B recorded connection timeouts for C and continued using validated sources.
+- The [three-VM run](evidence/v0.6/mesh.json) used separate kernels, network interfaces and ext4 disks. Only A started with a ledger at height 2 and a signed transaction file. B and C synced to height 2 on first connection. After C shut down cleanly, B received a 7 Q payment from A and confirmed it in block 3. A received one block. C rebooted, read its disk offline, then reconnected and fetched the same block from A and B. It appended the block only once.
+- All six directional cross-checks passed. The original run ended with tip hash `00009c610d56a05422e447689f10849762f29cbcd0974367c6b2429f0fc18685` on all three VMs, cumulative work of 12,288, balances of 43, 57 and 50 Q and no pending transactions. Three additional runs passed with the legacy two-node configuration, covering [equal-difficulty forks](evidence/v0.6/basic.json), [forks with different difficulties](evidence/v0.6/retarget.json) and [transaction relay](evidence/v0.6/relay.json).
+- The web demo gained independent connection states for A, B and C, with manual disconnect and reconnect controls. Chromium checks covered receiving transactions from multiple sources, switching branches and mining offline. Layout checks covered 320, 390, 820, 1,024 and 1,320 pixels. The browser simulates nodes in one process. The VMs tested communication across independent guest systems.
+- One legacy test in the first regression run still assumed A was B's only source. We updated the test to verify that B can pull an empty queue from C on the same chain and that B cannot accept transactions from A when the tips differ. After rerunning eight web tests, we ran `node --test --test-isolation=none --test-reporter=spec` on Node.js 24.22.3. [All 91 tests passed](evidence/v0.6/regression.txt), with no failures or skips and 14 more tests than v0.5. Run `node lab/verify-evidence.mjs` in the corresponding source tree to check 16 files and the four lab runs.
+
+### Delivery and next steps
+
+The original delivery included `Qbit-devnet-0.6.zip`, `Qbit-0.6.bundle`, `Qbit-acceptance-0.6.pdf` and desktop and mobile screenshots. The test network and temporary VMs shut down after the runs. At that point, the source was still local and no public network had been deployed. The three VMs shared one physical host. Tests did not cover cross-host disaster recovery or sudden power loss. ML-DSA-65 protects transaction signatures only. Peer authentication uses conventional P-256 certificates. No independent security audit took place.
+
+The next priority was ledger and mempool recovery after an abnormal exit. Interrupt writes and verify that a restart retains the last valid ledger, rechecks pending payments and prevents duplicate confirmations. Follow with sustained sync and resource usage tests. Use only temporary test coins in isolation.
 
 ---
 
-## 2026-12-22 下午 · 新加坡时间
+## 2026-12-22, afternoon in Singapore
 
-**Qbit v0.5 已完成私网同步与交易转发升级。** 基线为 v0.4 的 `23e847b`，本轮代码和测试记录在 `4517d02`。[本轮结果](plan.html) 单独统计升级验证，v0.4 原先的十项功能验收记录保留在下方。
+**Qbit v0.5 completed the private sync and transaction relay upgrade.** The v0.4 baseline was `23e847b`. Commit `4517d02` contains the code and test records for this round. The [acceptance report](plan.html) tracked upgrade checks separately from the ten original v0.4 functional checks recorded below.
 
-### 本轮变化
+### Changes
 
-- `--delta` 按共同祖先传输区块。末块相同时不拉取区块，有变化时仍在本地重建和完整重验。旧版接口返回 404 时可退回整链拉取。沿用 v0.4 的账本格式和 16 MiB 上限。
-- `--pull` 可指定最多四个不同端口。用本机独立节点复验了其中一个来源下线、跟随节点在末块不变时接收待确认交易、随后接收一个确认区块。多来源仅覆盖本机端口或同一配对主机的不同端口，尚未跨三台独立虚拟机测试。
-- `--pool --relay` 由两端显式开启。仅向已验证且末块一致的来源请求签名交易。重复、冲突或校验失败的交易不会替换本地交易。切换分支时重验本地队列，尝试恢复仍有效的原分支支付。
-- 单进程网页演示新增「从 A 接收」和「从 B 接收」，在 320、390、820、1024、1320 像素宽度下检查布局。Chromium 实测签名、转发、出块、分叉恢复与再次确认。
+- `--delta` transfers blocks after a common ancestor. When tips match it fetches no blocks. On change, the node reconstructs and fully revalidates the chain locally. A 404 from an older peer triggers a full-chain fallback. The v0.4 ledger format and 16 MiB limit remain in place.
+- `--pull` accepts up to four distinct ports. Separate local nodes verified the loss of one source, a follower receiving a pending transaction without a tip change and the later receipt of one confirming block. At this stage, multiple sources covered loopback ports or different ports on one paired host. Three independent VMs had yet to be tested.
+- Both peers explicitly enable `--pool --relay`. The node requests signed transactions only from validated sources with matching tips. Duplicates, conflicts and invalid transactions cannot replace local transactions. After changing branches, the node rechecks its local queue and tries to restore valid payments from the old branch.
+- The single-process demo gained **Receive from A** and **Receive from B**. Layout checks covered widths of 320, 390, 820, 1,024 and 1,320 pixels. Chromium tests exercised signing, relay, mining, fork recovery and reconfirmation.
 
-### 可核对的结果
+### Recorded results
 
-在 Node.js 24.22.3 运行 `node --test --test-isolation=none --test-reporter=spec`，[77 项通过](evidence/v0.5/regression.txt)，0 项失败、取消或跳过，比 v0.4 增加 25 项。三次双机演练均在一台物理宿主机上的两台独立 Debian Linux 虚拟机内完成。它们用双向 TLS 通信，使用隔离网卡和独立的 ext4 磁盘。所有演练结束后虚拟机均已关闭。
+On Node.js 24.22.3, `node --test --test-isolation=none --test-reporter=spec` produced [77 passes](evidence/v0.5/regression.txt), with no failures, cancellations or skips. That was 25 more tests than v0.4. All three runs used two independent Debian Linux VMs on one physical host. They communicated over mutual TLS using isolated network interfaces and separate ext4 disks. The VMs shut down after testing.
 
-| 演练 | 实测结果 |
+| Scenario | Observed result |
 | --- | --- |
-| [转发与断网重启](evidence/v0.5/relay.json) | B 没有预装交易文件。B 经私网接收一笔 7 Q 支付，断网重启后恢复并确认。A 收到 1 个新区块，两端余额 43、57、50 Q，交易池均为空。 |
-| [同难度分叉](evidence/v0.5/basic.json) | B 重启重连后接收 2 个区块，两端高度 4，冲突支付没有重新入池。 |
-| [调难分叉](evidence/v0.5/retarget.json) | 通过受控的时间戳间隔触发调难，B 由高度 12、工作量 45,056 切至高度 11、工作量 49,152。本轮稀疏定位只匹配到创世块，重新传输了其后全部 11 个区块。 |
+| [Relay and offline reboot](evidence/v0.5/relay.json) | B started without a transaction file. It received a 7 Q payment over the private network, recovered the payment after an offline reboot and confirmed it. A received one new block. Both nodes showed balances of 43, 57 and 50 Q and empty mempools. |
+| [Equal-difficulty fork](evidence/v0.5/basic.json) | After rebooting and reconnecting, B received two blocks. Both nodes reached height 4. The conflicting payment stayed out of the mempool. |
+| [Retarget fork](evidence/v0.5/retarget.json) | Controlled timestamp intervals triggered a difficulty adjustment. B switched from height 12 with 45,056 units of work to height 11 with 49,152. The sparse block locator matched only genesis, so the peer retransmitted all 11 subsequent blocks. |
 
-在交付源码中运行 `node lab/verify-evidence.mjs`，可离线核对 9 个文件摘要、三个场景的关键事件和测试记录。详细复现命令见 [双机实验说明](lab/README-base.md)。交付文件为 `Qbit-devnet-0.5.zip`、`Qbit-0.5.bundle`、`Qbit-acceptance-0.5.pdf` 和 `Qbit-0.5.png`。
+In the v0.5 source release, `node lab/verify-evidence.mjs` checks nine file digests, key events from three scenarios and the test record offline. See the [two-VM lab guide](lab/README-base.md) for reproduction commands. The delivery included `Qbit-devnet-0.5.zip`, `Qbit-0.5.bundle`, `Qbit-acceptance-0.5.pdf` and `Qbit-0.5.png`.
 
-### 后续私网开发
+### Private network work planned at the time
 
-先把单对端配置扩展为可预先指定多个私网对端，分别核对节点地址和证书。随后实测三台独立虚拟机中一个对端离线时，剩余节点继续同步，离线节点恢复后追上最新账本。继续评估账本与交易池的掉电恢复、同步流量和长时间运行稳定性。私网仍限无价值测试币。ML-DSA-65 保护交易签名，TLS 身份认证仍用 P-256。没有独立安全审计、跨物理机容灾验证、GitHub 上传或公网部署。
+Extend the single-peer configuration to support multiple preconfigured private peers, each with its own address and certificate checks. Test three independent VMs with one peer offline. Verify that the remaining nodes keep syncing and that the returning peer catches up. Continue assessing power-loss recovery for the ledger and mempool, sync traffic and long-running stability.
+
+The network used only valueless test coins. ML-DSA-65 protected transaction signatures and TLS authentication used P-256. This release had no independent audit, no recovery test across physical hosts, no GitHub upload and no public deployment.
 
 ---
 
-## 2026-12-22 凌晨 · 新加坡时间
+## 2026-12-22, early morning in Singapore
 
-**Qbit v0.4 私有双节点测试网通过 10/10 项功能验收，进度由 70% 升至 100%。** [验收清单](plan.html) 中各项等权计分。功能代码提交为 `94d9404`。
+**Qbit v0.4 passed all 10 functional checks on the private two-node testnet, taking progress from 70% to 100%.** The [acceptance checklist](plan.html) weighted each item equally. The implementation commit was `94d9404`.
 
-### 08 待确认交易池
+### 08 Mempool
 
-网页和独立节点均支持交易入池、出块与冲突清理，账本和交易池共用签名、所有权与金额检查。独立节点以 `--pool` 启用落盘缓存。验证了重复花费、重启、分叉重验和容量上限。150 笔签名交易在两个区块中完成确认。待确认交易仅在本地排队。
+Both the web demo and standalone nodes supported queuing, mining and conflict removal. The ledger and mempool shared signature, ownership and amount checks. Standalone nodes used `--pool` to enable a disk cache. Tests covered double spends, restarts, revalidation after a fork and capacity limits. Two blocks confirmed 150 signed transactions. Pending payments stayed local in this release.
 
-### 09 动态难度与累计工作量
+### 09 Dynamic difficulty and cumulative work
 
-网页与独立节点先复验候选链，仅在对方累计工作量严格较大时切换。[五阶段模拟](evidence/simulation.json) 使用固定随机种子，共 3,000 次出块间隔采样。算力提高至 4 倍时，动态难度下的平均间隔为 10.78 秒，固定难度下为 2.77 秒。算力降至 1/4 时，两者分别为 15.44 秒与 38.18 秒。目标间隔是 10 秒，短窗口和 9–16 位的难度限制会导致偏差，极端算力下尤其明显。
+The web demo and standalone nodes revalidated each candidate chain before switching and switched only for strictly greater cumulative work. The [five-stage simulation](evidence/simulation.json) used a fixed seed and sampled 3,000 block intervals. At four times the initial hash rate, the average interval was 10.78 seconds with dynamic difficulty and 2.77 seconds with fixed difficulty. At one quarter of the initial hash rate, the corresponding averages were 15.44 and 38.18 seconds. The target was 10 seconds. Short windows and the 9–16 bit difficulty range led to deviations, especially at extreme hash rates.
 
-### 10 隔离私网与故障恢复
+### 10 Isolated private network and failure recovery
 
-两台 Debian Linux 虚拟机共享一台物理宿主机，各有独立的内核启动实例、网卡和 ext4 磁盘。B 从空盘启动，通过相互校验证书的 TLS 1.3 连接同步。关闭 B 网卡后拉取返回 `ENETUNREACH`。两端将花费同一输出的不同交易分别入池，重启节点后出块并形成分叉。B 关机后重新启动，从磁盘恢复此前分支，随后重连。两次验收都核对了内核启动标识、余额、累计工作量和末块哈希。
+Two Debian Linux VMs shared a physical host. Each had its own kernel instance, network interface and ext4 disk. B booted from a blank disk and synced over TLS 1.3 with mutual certificate verification. With B's network interface disabled, the pull returned `ENETUNREACH`. The nodes queued different transactions spending the same output, restarted and mined competing branches. B shut down, rebooted, restored its branch from disk and then reconnected. Both runs checked kernel boot IDs, balances, cumulative work and tip hashes.
 
-| 验收记录 | 两端重连后的结果 |
+| Record | Result after reconnection |
 | --- | --- |
-| [同难度分叉](evidence/basic.json) | 高度 4，累计工作量 16,384，三个地址的余额分别为 43、157、0 Q。 |
-| [不同难度分叉](evidence/retarget.json) | B 从高度 12、工作量 45,056 的分支切至高度 11、工作量 49,152 的分支。余额分别为 43、507、0 Q。 |
+| [Equal-difficulty fork](evidence/basic.json) | Height 4, cumulative work 16,384 and balances of 43, 157 and 0 Q. |
+| [Different-difficulty fork](evidence/retarget.json) | B switched from height 12 and 45,056 units of work to height 11 and 49,152. The balances were 43, 507 and 0 Q. |
 
-第二轮场景在虚拟机内计算真实工作量证明，使用 5 秒与 20 秒的人为时间间隔触发调难。两端共同的末块哈希为 `000636daaf9081c7cb80b8734d95ff381d05f204beff60edc5e64610748bb608`。两份记录中的八个源码文件摘要均已逐一核对。[复现说明](lab/README-base.md) 列出所需的虚拟机工具。
+The second scenario computed real proof of work inside the VMs and used artificial timestamp intervals of 5 and 20 seconds to trigger retargeting. Both nodes reported tip hash `000636daaf9081c7cb80b8734d95ff381d05f204beff60edc5e64610748bb608`. We checked each of the eight source file digests in both records. The [reproduction guide](lab/README-base.md) lists the required VM tools.
 
-### 验证与交付
+### Verification and delivery
 
-- 在 Node.js 24.22.3 上运行 `node --test --test-isolation=none --test-reporter=spec`，[52 项通过](evidence/regression.txt)，0 项失败，0 项跳过。另在 Chromium 上验证网页转账、同步、全链复验、入池、超额拒绝和出块，检查了 320 至 1,320 像素之间的五种视口宽度。
-- 工作区交付物为 `Qbit-devnet-0.4.zip`、`Qbit-0.4.bundle` 和 `Qbit-acceptance-0.4.pdf`。本次仅提交至本地 Git，未上传 GitHub。源码包不含钱包私钥、临时证书、虚拟机镜像或依赖包。
-- v0.4 沿用旧版高度 0–4 的区块格式。旧版高度 5 及以上的固定难度账本需保留原版本核验，不能直接导入。
-- 验收结束后虚拟机已关闭。本次未验证物理宿主机故障。ML-DSA-65 用于交易签名，TLS 身份认证使用传统 P-256 证书。没有独立安全审计，不能据此认定整条链具备抗量子安全性。仅使用无价值测试币。私有测试网阶段至此结束，未部署公网或主网。
+- On Node.js 24.22.3, `node --test --test-isolation=none --test-reporter=spec` produced [52 passes](evidence/regression.txt), with no failures or skips. Chromium tests also covered payments, sync, full-chain verification, queuing, rejection of overspending and mining at five viewport widths from 320 to 1,320 pixels.
+- The workspace delivery included `Qbit-devnet-0.4.zip`, `Qbit-0.4.bundle` and `Qbit-acceptance-0.4.pdf`. This release was committed only to local Git. The source package excluded wallet private keys, temporary certificates, VM images and dependencies.
+- Version 0.4 retained the old block format at heights 0–4. Older fixed-difficulty ledgers at height 5 and above require their matching verifier and cannot be imported directly.
+- The VMs shut down at the end of testing. Host hardware failure was outside the test scope. Transactions used ML-DSA-65 signatures and TLS authentication used conventional P-256 certificates. No independent audit took place. These results cannot establish post-quantum security for the whole chain. All coins had zero monetary value. This completed the private testnet phase without a public deployment or mainnet launch.
 
 ---
 
-## 2026-12-21 夜间 · 新加坡时间
+## 2026-12-21, evening in Singapore
 
-**进度从 6/10 升至 7/10（70%）。** 按 plan.html 的十项标准逐项验收。私有测试网尚未完成。
+**Progress rose from 6/10 to 7/10 (70%).** The team checked each of the ten items in `plan.html`. The private testnet was still in progress.
 
-- 基线 `4c6dd8c`，v0.2，24 项测试通过。此前当晚已完成 05 账本保存与重启恢复、06 同机独立进程同步。
-- 代码 `a0bdc8c`，v0.3.0-dev.1。07 通过。加密测试钱包备份、恢复、离线签名与节点读取签名文件均已实现。定时任务的即时触发接口返回 404，本轮直接在原工作区执行。
-- 验证使用随机测试口令，删除原测试钱包后从备份副本恢复同一地址，独立进程签名。销毁临时钱包后，节点仅凭公开账本与签名交易入块。付款方、收款方、矿工余额分别为 47.5、2.5、50 Q。测试区块哈希为 `00093e0cd09fc602169d38c4ab29476ba0394155ed69a08575e80bdb9d83f582`。
-- 执行 `node --test --test-isolation=none --test-reporter=spec`，32 项通过，0 失败，0 跳过。覆盖错误口令、备份篡改、拒绝覆盖、签名无效、重放拒绝、损坏账本和同步恢复。
-- 交付物为工作区根目录的 Qbit-devnet-0.3-dev.1.zip、Qbit-0.3-dev.1.bundle 和 Qbit-plan-07.pdf。无私钥或用户凭据随包交付。未上传 GitHub。
-- 实验仅在同一主机上的独立进程进行，不构成跨主机验证、安全审计或生产钱包保证。未启动公网节点。
-- 下一项为 08 待确认交易池。先让候选交易复用账本已有的验证规则，测试冲突拒绝、已确认交易移除、分叉后的重新验证及容量限制。之后是 09 难度调整与累计工作量选链、10 隔离多主机联调和故障恢复。需要实际多机环境才能验收 10。
+- The baseline was v0.2 at `4c6dd8c`, with 24 passing tests. Earlier that evening, checks 05 (ledger persistence and restart recovery) and 06 (sync between independent processes on one host) had passed.
+- Version v0.3.0-dev.1 at `a0bdc8c` passed check 07. It implemented encrypted test wallet backup and recovery, offline signing and node import of a signed file. The scheduler's immediate-run endpoint returned 404, so the work continued directly in the original workspace.
+- Using a random test passphrase, the test deleted the original test wallet, restored the same address from a backup copy and signed in a separate process. After the temporary wallet was destroyed, the node confirmed the payment using only the public ledger and signed transaction. The payer, recipient and miner held 47.5, 2.5 and 50 Q respectively. The test block hash was `00093e0cd09fc602169d38c4ab29476ba0394155ed69a08575e80bdb9d83f582`.
+- `node --test --test-isolation=none --test-reporter=spec` recorded 32 passes, no failures and no skips. Coverage included incorrect passphrases, backup tampering, overwrite protection, invalid signatures, replay rejection, corrupt ledgers and sync recovery.
+- The workspace root contained `Qbit-devnet-0.3-dev.1.zip`, `Qbit-0.3-dev.1.bundle` and `Qbit-plan-07.pdf`. No private keys or user credentials were packaged. There was no GitHub upload at that stage.
+- The tests used separate processes on one host. They did not establish cross-host operation, constitute a security audit or validate a production wallet. No public node was started.
+- The next milestone was 08, the mempool. Reuse the ledger's validation rules for candidate payments and test conflict rejection, removal of confirmed payments, revalidation after a fork and capacity limits. Follow with 09, difficulty adjustment and chain selection by cumulative work, then 10, isolated multi-host integration and recovery. Check 10 required an actual multi-machine environment.

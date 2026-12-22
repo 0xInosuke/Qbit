@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
-<title>Qbit · 三节点私网故障恢复验收报告</title>
+<title>Qbit · Three-node private testnet recovery report</title>
 <style>
-:root{--ink:#162847;--blue:#144ad6;--gray:#526581;--line:#dce3ef;--green:#087155;--mono:Consolas,"Liberation Mono",monospace;font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums;background:#f5f7fb;color:var(--ink)}
+:root{--ink:#162847;--blue:#144ad6;--gray:#526581;--line:#dce3ef;--green:#087155;--mono:Consolas,"Liberation Mono",monospace;font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums;background:#f5f7fb;color:var(--ink)}
 *{box-sizing:border-box}
 body,h1,h2,h3,p,ol{margin:0}
 .wrap{max-width:1180px;padding:0 32px;margin:auto}
@@ -44,7 +44,7 @@ h2{font-size:17px}
 .list{margin-top:18px;overflow:hidden}
 .intro{padding:17px 22px}
 ol{padding:0;list-style:none}
-li,.columns{display:grid;grid-template-columns:32px minmax(200px,1fr) minmax(320px,2.15fr) 90px 102px;align-items:center;gap:14px;border-top:1px solid #e6ebf3;padding:12px 22px}
+li,.columns{display:grid;grid-template-columns:32px minmax(200px,1fr) minmax(320px,2.15fr) 90px 104px;align-items:center;gap:14px;border-top:1px solid #e6ebf3;padding:12px 22px}
 .columns{background:#f7f9fd;font-size:12px;color:var(--gray);padding-block:9px}
 .index{font:13px var(--mono);color:var(--gray)}
 h3{font-size:14px;font-weight:600}
@@ -55,7 +55,7 @@ h3{font-size:14px;font-weight:600}
 .tonight{background:#f6f9ff}
 .tonight .status{color:var(--blue);background:#e5eeff}
 .days,.columns span:last-child{justify-self:end}
-.days{font-size:13px;color:var(--gray)}
+.days{font-size:13px;color:var(--gray);text-align:right}
 footer{padding:19px 0 29px;display:grid;grid-template-columns:1fr 1fr;gap:24px}
 footer b{display:block;margin-bottom:3px;color:var(--ink);font-weight:600}
 noscript{display:block;padding:15px}
@@ -81,7 +81,8 @@ h1{font-size:22px}
 li{grid-template-columns:22px 1fr auto;gap:6px 9px;padding:14px}
 .check{grid-column:2/-1}
 .status{grid-column:3;grid-row:1}
-.days{grid-column:2/-1;justify-self:start;font-size:12px}
+.days{grid-column:2/-1;justify-self:start;font-size:12px;text-align:left}
+.days:before{content:"Evidence · "}
 .caption,.meta,.hero h2{font-size:12px}
 .total{margin:5px 0 11px}
 .total strong{font-size:37px}
@@ -96,7 +97,7 @@ li{grid-template-columns:22px 1fr auto;gap:6px 9px;padding:14px}
 .bar{height:12mm}
 .brand{font-size:16pt}
 .logo{width:7mm}
-.heading{margin:5mm 0 3mm}
+.heading{margin:4mm 0 3mm;gap:1mm 4mm}
 h1{font-size:16pt}
 h2{font-size:11pt}
 .tag,time,.meta,.caption,.row,.row small,footer,.status,.days,.index,.columns{font-size:8pt}
@@ -108,11 +109,11 @@ h2{font-size:11pt}
 .focus{gap:2mm}
 .intro{padding:3mm}
 .list{margin-top:4mm}
-li,.columns{grid-template-columns:6mm 41mm 1fr 16mm 24mm;gap:2mm;padding:2.6mm 3mm;break-inside:avoid}
+li,.columns{grid-template-columns:6mm 41mm 1fr 16mm 24mm;gap:2mm;padding:2mm 3mm;line-height:1.38;break-inside:avoid}
 .status{padding:1mm;gap:1mm}
 .status:before{display:none}
 h3,.check{font-size:8.5pt}
-footer{padding:4mm 0;gap:7mm;break-inside:avoid}
+footer{padding:4mm 0;gap:7mm;line-height:1.4;break-inside:avoid}
 }
 </style>
 </head>
@@ -125,15 +126,15 @@ footer{padding:4mm 0;gap:7mm;break-inside:avoid}
       </svg>
       <strong>Qbit</strong><span class="tag">DEVNET</span>
     </div>
-    <time datetime="2026-12-22">2026 年 12 月 22 日 · 新加坡</time>
+    <time datetime="2026-12-22">22 Dec 2026 · Singapore</time>
   </div>
 </header>
 <main class="wrap">
   <div class="heading">
-    <h1>三节点私网故障恢复验收报告</h1>
-    <p class="meta">Qbit v0.6 · 代码 a3f70e0 · 仅使用无价值测试币 Q</p>
+    <h1>Three-node private testnet recovery report</h1>
+    <p class="meta">Qbit v0.6 · English edition · Q has no monetary value</p>
   </div>
-  <noscript>请在浏览器中启用 JavaScript 以查看离线进度和验收清单。</noscript>
+  <noscript>Enable JavaScript to view this offline report and acceptance checklist.</noscript>
   <div class="overview">
     <section class="panel hero">
       <svg class="graphic" viewBox="0 0 310 190" aria-hidden="true">
@@ -152,56 +153,56 @@ footer{padding:4mm 0;gap:7mm;break-inside:avoid}
         <g transform="translate(250 36) scale(.68)"><use href="#cube"/></g>
         <g transform="translate(285 83) scale(.4)"><use href="#cube"/></g>
       </svg>
-      <h2>回归测试通过率</h2>
+      <h2>Regression test pass rate</h2>
       <div class="total"><strong id="percent"></strong><span id="summary"></span></div>
-      <div id="progress" role="progressbar" aria-label="已通过的验收项" aria-valuemin="0"></div>
+      <div id="progress" role="progressbar" aria-label="Regression tests passed" aria-valuemin="0"></div>
       <p class="caption" id="weight"></p>
     </section>
     <section class="panel focus">
-      <div class="between"><h2>三机演练</h2><span id="tonight" class="meta"></span></div>
+      <div class="between"><h2>Three-node drill</h2><span id="tonight" class="meta"></span></div>
       <div id="priority"></div>
-      <p class="caption">三机演练通过，另有三轮双机兼容性复测通过。</p>
+      <p class="caption">The three-node drill and all three two-node compatibility checks passed.</p>
     </section>
   </div>
   <section class="panel list" aria-labelledby="listTitle">
-    <div class="between intro"><h2 id="listTitle">本轮验证结果</h2><span class="meta" id="estimate"></span></div>
-    <div class="columns" aria-hidden="true"><span>编号</span><span>开发项</span><span>实测结果</span><span>状态</span><span>验证证据</span></div>
+    <div class="between intro"><h2 id="listTitle">Acceptance checks</h2><span class="meta" id="estimate"></span></div>
+    <div class="columns" aria-hidden="true"><span>No.</span><span>Feature</span><span>Observed result</span><span>Status</span><span>Evidence</span></div>
     <ol id="steps"></ol>
   </section>
   <footer>
-    <p><b>测试环境</b>三台 Linux 虚拟机各有独立内核、网卡和磁盘，共享一台物理宿主机。C 正常关机，未验证突然断电和物理宿主机故障。</p>
-    <p><b>适用范围</b>交易签名采用 ML-DSA-65，节点间身份认证采用传统 P-256 证书。未做独立安全审计。请勿接入公网或使用真实资产。</p>
+    <p><b>Test environment</b>Three Linux VMs shared one physical host. Each had its own kernel, network adapter and disk. Node C shut down cleanly. The drill did not cover sudden power loss or host failure.</p>
+    <p><b>Scope</b>Transactions use ML-DSA-65 signatures. Peers use conventional P-256 certificates for authentication. No independent security audit has taken place. Keep the network private and use test funds only.</p>
   </footer>
 </main>
 <script>
 'use strict';
 const accepted = 10;
 const items = [
-  ['多节点私网配置', '为每台主机生成独立密钥和证书。配置拒绝重复地址、公网地址和覆盖已有目录。'],
-  ['节点身份核对', '核对来源 IP 与对应的证书。拒绝未登记对端、错配证书及跨节点共用密钥。'],
-  ['并行拉取与选链', '按累计工作量选链。响应次序颠倒时，仍按配置顺序选择工作量相同的更优分支。'],
-  ['掉线时限', 'C 离线时，A 和 B 均记录 TCP 建连超时。建连上限为 5 秒，单次请求总上限为 30 秒。'],
-  ['网页操作', '模拟断网、恢复连接、合并待确认交易并验证分叉。网页是单进程演示。'],
-  ['双机兼容性', '使用旧版成对配置，复验同难度分叉、调难后累计工作量选链和签名交易转发。'],
-  ['账本与签名核对', '转发、入池与入块的签名交易内容摘要一致。三个节点的高度、余额和末块哈希一致。'],
-  ['C 关机后继续支付', 'C 停在高度 2。B 从 A 收到 7 Q 支付并确认，A 从 B 只接收一个区块。'],
-  ['C 重启并追赶', 'C 离线读盘恢复到高度 2。重连后向 A、B 各取一份第 3 块，账本只增加一块。'],
-  ['三端交叉复验', '各节点复验另外两份账本。最终累计工作量为 12,288，三笔余额为 43、57、50 Q。']
+  ['Private network setup', 'Each VM had a unique key and certificate. Setup rejected duplicate or public addresses and existing directories.'],
+  ['Peer identity', 'Each IP had to match its certificate. Unknown peers, mismatched certificates and shared keys were rejected.'],
+  ['Parallel sync', 'The node chose the chain with more work. If two better chains tied, configuration order broke the tie regardless of response order.'],
+  ['Connection timeout', 'With C offline, A and B logged TCP timeouts. The limits were 5 seconds to connect and 30 seconds per request.'],
+  ['Web demo', 'One process simulated disconnects, reconnections, pending transaction sharing and fork checks.'],
+  ['Two-node compatibility', 'Legacy node pairs handled equal-difficulty forks, chain selection after a difficulty change and signed transaction relay.'],
+  ['Ledger integrity', 'The signed transaction digest matched at relay, in the mempool and in the block. All nodes agreed on height, balances and tip hash.'],
+  ['Payment while C was offline', 'C stopped at height 2. B received a 7 Q payment from A and confirmed it. A then received one block from B.'],
+  ['C caught up after restart', 'C restored height 2 from disk while offline. Once reconnected, it fetched block 3 from both A and B and appended it once.'],
+  ['Ledger cross-checks', 'Each node verified the other two ledgers. All reported 12,288 units of work and balances of 43, 57 and 50 Q.']
 ];
 const id = name => document.getElementById(name);
 const count = items.length;
 
 const number = i => String(i + 1).padStart(2, '0');
 const priority = [7, 8, 9];
-const proof = ['2 至 5 个节点','双向 TLS','反序响应','离线复测','5 种宽度','3 轮复测','摘要对照','第 3 块','2 个来源','6 个方向'];
-const status = i => i < accepted ? '已通过' : '待复验';
+const proof = ['2–5 nodes','Mutual TLS','Reversed order','Offline retry','5 widths','3 reruns','Digest match','Block 3','2 sources','6 checks'];
+const status = i => i < accepted ? 'Passed' : 'Retest';
 const passedTests = 91, totalTests = 91;
 id('percent').textContent = Math.round(100 * passedTests / totalTests) + '%';
-id('summary').textContent = '通过 ' + passedTests + ' / ' + totalTests + ' 项';
-id('weight').textContent = '较 v0.5 增加 14 项测试。0 项失败，0 项跳过。';
+id('summary').textContent = passedTests + ' / ' + totalTests + ' passed';
+id('weight').textContent = '14 more tests than v0.5. None failed or were skipped.';
 id('progress').setAttribute('aria-valuemax', totalTests);
 id('progress').setAttribute('aria-valuenow', passedTests);
-id('tonight').textContent = priority.filter(i => i < accepted).length + ' / ' + priority.length + ' 项已通过';
+id('tonight').textContent = priority.filter(i => i < accepted).length + ' / ' + priority.length + ' passed';
 for (const i of priority) {
   id('priority').insertAdjacentHTML('beforeend', '<div class="row"><span class="n">' + number(i) + '</span>' +
     items[i][0] + '<small>' + status(i) + '</small></div>');
@@ -218,7 +219,7 @@ items.forEach(([title, check], i) => {
     '<span class="days">' + proof[i] + '</span>';
   id('steps').append(row);
 });
-id('estimate').textContent = accepted === count ? '全部项目已通过' : '剩余 ' + (count - accepted) + ' 项';
+id('estimate').textContent = accepted === count ? 'All checks passed' : (count - accepted) + ' remaining';
 </script>
 </body>
 </html>

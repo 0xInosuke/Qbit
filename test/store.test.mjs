@@ -83,7 +83,7 @@ test('verification and pre-commit filesystem errors keep the last valid ledger i
   const before = fs.readFileSync(path);
   chain.mine(createWallet().address);
   const failVerify = t.mock.method(chain, 'verify', () => false);
-  assert.throws(() => saveChain(path, chain), /验证失败/);
+  assert.throws(() => saveChain(path, chain), /verification failed/);
   failVerify.mock.restore();
   for (const operation of ['fsyncSync', 'renameSync']) {
     const failure = t.mock.method(fs, operation, () => { throw new Error('I/O error'); });

@@ -7,22 +7,22 @@ import { createWallet, validAddress, verifyBytes } from './wallet.mjs';
 import { parseAmount, formatAmount, signingBytes, txid } from './chain.mjs';
 import { loadChain, readJsonFile } from './store.mjs';
 
-const usage = `Qbit · 离线测试钱包（无价值测试币）
-node offline.mjs create --wallet <加密备份文件>
-node offline.mjs address --wallet <加密备份文件>
-node offline.mjs sign --wallet <加密备份文件> --ledger <账本> --to <地址> --amount <Q> --out <交易文件>
-通过标准输入管道提供一行 12–256 字符的测试口令。创建和签名均不覆盖现有文件。`;
+const usage = `Qbit · Offline test wallet (test coins have no monetary value)
+node offline.mjs create --wallet <encrypted-backup>
+node offline.mjs address --wallet <encrypted-backup>
+node offline.mjs sign --wallet <encrypted-backup> --ledger <ledger> --to <address> --amount <Q> --out <transaction-file>
+Pipe a single line containing a 12–256 character test passphrase to standard input. Neither create nor sign overwrites an existing file.`;
 
 async function passphrase() {
-  if (process.stdin.isTTY) throw new Error('为防止回显，请按 README 说明使用管道传入口令');
+  if (process.stdin.isTTY) throw new Error('To avoid echoing the passphrase, pipe it in as described in the README');
   let text = '';
   process.stdin.setEncoding('utf8');
   for await (const chunk of process.stdin) {
     text += chunk;
-    if (text.length > 514) throw new Error('口令输入超长');
+    if (text.length > 514) throw new Error('Passphrase input too long');
   }
   const value = text.replace(/\r?\n$/, '');
-  if (!value || /[\r\n\0]/.test(value)) throw new Error('请提供一行测试口令');
+  if (!value || /[\r\n\0]/.test(value)) throw new Error('Provide a test passphrase on a single line');
   return value;
 }
 
@@ -43,7 +43,7 @@ async function run() {
     const wallet = createWallet();
     const secret = await passphrase();
     const backup = createBackup(wallet, secret);
-    if (restoreBackup(backup, secret).address !== wallet.address) throw new Error('备份复验失败');
+    if (restoreBackup(backup, secret).address !== wallet.address) throw new Error('Backup verification failed');
     writeNew(values.wallet, backup);
     return console.log(JSON.stringify({ address: wallet.address }));
   }
@@ -51,11 +51,11 @@ async function run() {
   const wallet = restoreBackup(backup, await passphrase());
   if (command === 'address') return console.log(JSON.stringify({ address: wallet.address }));
 
-  if (!validAddress(values.to)) throw new Error('收款地址错误');
+  if (!validAddress(values.to)) throw new Error('Invalid recipient address');
   const amount = parseAmount(values.amount);
   const chain = loadChain(values.ledger);
   const tx = chain.payment(wallet, values.to, amount);
-  if (!verifyBytes(tx.publicKey, signingBytes(tx), tx.signature)) throw new Error('本地验签失败');
+  if (!verifyBytes(tx.publicKey, signingBytes(tx), tx.signature)) throw new Error('Local signature verification failed');
   writeNew(values.out, tx);
   console.log(JSON.stringify({
     txid: txid(tx), from: wallet.address, to: values.to,
@@ -66,11 +66,11 @@ async function run() {
 if (import.meta.main) {
   run().catch(err => {
     // Never echo file contents, passphrases, or unrecognized command arguments.
-    const reason = err.code === 'EEXIST' ? '输出文件已存在，拒绝覆盖' :
-      err.code === 'ENOENT' ? '文件或目录不存在' :
-      err instanceof SyntaxError || err.code?.startsWith('ERR_PARSE_ARGS') ? '文件或参数格式错误' :
+    const reason = err.code === 'EEXIST' ? 'Refusing to overwrite an existing output file' :
+      err.code === 'ENOENT' ? 'File or directory not found' :
+      err instanceof SyntaxError || err.code?.startsWith('ERR_PARSE_ARGS') ? 'Invalid file format or arguments' :
       err.message;
-    console.error('离线操作失败。', reason);
+    console.error('Offline operation failed.', reason);
     process.exitCode = 1;
   });
 }

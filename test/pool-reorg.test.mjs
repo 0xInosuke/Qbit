@@ -31,10 +31,10 @@ test('relay enforces wire limits atomically including UTF-8 framing, then applie
   const pool = new Mempool({ maxCount: 2 });
   pool.add(base, a);
   const full = [b, 'x'.repeat(MAX_POOL_WIRE_BYTES - bytes([b, '']))];
-  const oversized = [b, full[1].slice(2) + '大'];
+  const oversized = [b, full[1].slice(2) + '€'];
   assert.equal(bytes(oversized), MAX_POOL_WIRE_BYTES + 1);
   for (const bad of [null, { entries: [b] }, [b, ...Array(MAX_POOL_ENTRIES).fill(null)], oversized]) {
-    assert.throws(() => pool.merge(base, bad), /格式或容量/);
+    assert.throws(() => pool.merge(base, bad), /format or size/);
     assert.deepEqual(pool.snapshot(), [a]);
   }
   assert.deepEqual(pool.merge(base, full), { added: 1, removed: 0, skipped: 1 });

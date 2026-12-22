@@ -1,82 +1,82 @@
-# Qbit · 私有测试网 v0.6
+# Qbit · Private testnet v0.6
 
-用 ML-DSA-65 签名转账，用工作量证明打包区块，再由第二个节点从创世块开始验证。代码从零实现，借鉴比特币的 UTXO 和减半机制。项目名为 Qbit，测试币单位为 Q。它有独立创世块、地址和交易格式，与比特币主网不互通。
+Qbit is a standalone blockchain prototype built from scratch. Sign a payment with ML-DSA-65, mine a block using proof of work and have a second node verify the ledger from genesis. Qbit borrows Bitcoin's unspent transaction output (UTXO) model and subsidy halvings. It has its own genesis block, addresses and transaction format. Its test unit is **Q**. It cannot transfer funds to or from Bitcoin mainnet.
 
-[私有测试网验收单](plan.html) 可在下载源码后用浏览器打开。v0.6 沿用 v0.4 与 v0.5 的区块和签名格式。每个节点可以预设 1 至 4 个私网对端，并行拉取和验证区块。已在三台独立 Linux 虚拟机上实测单台关机时的支付确认及重新加入。网页提供三节点单进程演示。离线签名与私有网络使用独立的命令行进程。
+Version 0.6 keeps the block and signature formats from v0.4 and v0.5. Each node can fetch and verify blocks from one to four preconfigured private peers in parallel. Three independent Linux virtual machines (VMs) demonstrated payment confirmation while one node was down and catch-up after it returned. The browser demo simulates three nodes in one process. Offline signing and private networking use separate command-line processes. After downloading the source, open the [private testnet acceptance report](plan.html) in a browser.
 
-**仅用无价值测试币。** 演示进程能替三个钱包签名，任何能访问它的本机用户都可以操作这些钱包。请勿接入公网、转入 BTC、导入真实密钥或用于托管资金。网页演示退出后，钱包与内存中的账本都会清空。命令行独立节点可以保存、加载与同步公开账本，无法从账本恢复私钥。
+**Use only test coins with no monetary value.** The demo process can sign for all three wallets. Any local user who can reach the demo can operate those wallets. Keep it off the public internet. Never send BTC, import real keys or use it to hold funds. Stopping the web demo discards its wallets and in-memory ledgers. Standalone CLI nodes can save, load and sync public ledgers. A ledger cannot recover private keys.
 
-## 网页演示
+## Browser demo
 
-使用带 ML-DSA-65 支持的官方 Node.js 24.8 或更新版本。已在 Node.js 24.22.3 上验证。解压后进入含有本文件的 qbit 目录，网页无需第三方包。验收套件使用 Linux、OpenSSL 命令行和 POSIX shell，隔离虚拟机验收还需要单独准备 QEMU 工具。
+Use an official Node.js release with ML-DSA-65 support, version 24.8 or later. Testing used Node.js 24.22.3. Extract the archive and open a terminal in the Qbit directory containing this file. The web demo needs no third-party packages. The acceptance suite uses Linux, the OpenSSL CLI and a POSIX shell. The isolated VM tests also require the QEMU tools described below.
 
 ```sh
 node server.mjs
 ```
 
-在本机浏览器中打开 [http://127.0.0.1:3717](http://127.0.0.1:3717)。如果端口已被占用，可通过环境变量 PORT 指定另一个空闲端口。按 Ctrl+C 停止。页面不加载外部脚本或字体。
+Open [http://127.0.0.1:3717](http://127.0.0.1:3717) in a local browser. If that port is busy, set the `PORT` environment variable to a free port. Press Ctrl+C to stop the server. The page loads no external scripts or fonts.
 
-1. **查看起点。** 节点 A 启动时为 Alice 挖出第 1 块，余额 50 Q。节点 B 和 C 只有创世块，余额均为 0。
-2. **签名并转账。** 在 A 保留默认选项，点击「签名并转账」。Alice 支付 10 Q 给 Bob，40 Q 找零，Carol 获得第 2 块的 50 Q 奖励。区块浏览器可查看转账、区块哈希和大小。
-3. **验证结果。** 选节点 B，点击「从 A 同步」，然后「验证全链」。两个节点都应显示高度 2、总量 100 Q、相同的最新区块哈希和 40 / 10 / 50 Q 的余额。
-4. **试验分叉。** 在 A 和 B 分别挖一个块，指定不同的矿工。此时两条链的累计工作量相等，各自保留本地链。再让其中一方挖出下一块，累计工作量较低的一方即可同步。接受新分支后，原分支独有的奖励会消失。已失去确认的支付若仍能花费原输入，会按容量重新进入交易池。
-5. **导出验证。** 在区块浏览器点击「导出账本」，然后运行 `node verify.mjs 下载的文件路径`。对照输出的高度和末块哈希。验证程序只读文件，无需钱包和网络。验证成功说明文件符合本原型的规则，无法单凭文件判断它是否是全网公认的历史。
-6. **排队转账。** 勾选「仅加入交易池」，签名后余额仍为已确认数额，可用金额会扣除被占用的整个输入。选择「挖矿」打包后，再查看收款与找零。即时转账只确认该笔支付。
+1. **Check the starting balances.** On startup, node A mines block 1 for Alice, giving her 50 Q. Nodes B and C have only the genesis block and zero balances.
+2. **Send a payment.** On A, keep the defaults and click **Sign and send**. Alice pays Bob 10 Q and receives 40 Q in change. Carol earns the 50 Q reward for block 2. Open **Block explorer** to inspect the payment, block hash and size.
+3. **Verify the result.** Select B, click **Sync from A**, then **Verify chain**. Both nodes should show height 2, a supply of 100 Q, the same tip hash and balances of 40, 10 and 50 Q.
+4. **Try a fork.** Mine a block on each of A and B with different miners. The branches have equal cumulative work, so each node keeps its own branch. Mine another block on one node, then sync the node with less work. Rewards unique to the old branch disappear. Payments that lost confirmation can return to the mempool if their inputs remain spendable and there is room.
+5. **Verify an export.** In **Block explorer**, click **Export ledger**, then run `node verify.mjs path/to/downloaded-ledger.json`. Compare the height and tip hash. The verifier reads only the file and needs neither a wallet nor a network. A successful check establishes that the ledger follows the prototype's rules. The file alone cannot establish which history the network accepts.
+6. **Queue a payment.** Select **Queue for later mining** and click **Sign and queue**. The confirmed balance stays the same. The available balance excludes the full value of each reserved input. Open **Mine**, click **Mine a block** and check the payment and change. An immediate send confirms only that payment.
 
-### 在网页模拟一个节点掉线
+### Simulate a node outage in the browser
 
-使用新启动的演示服务，从高度 1 开始。页面中的三个节点运行在同一进程内。要进行跨虚拟机验证，请查看下方私网复验说明。
+Start a fresh demo at height 1. All three nodes run in one process. For testing across VMs, see [Run and verify a private network](#run-and-verify-a-private-network).
 
-1. 依次切到 B 和 C，分别点击「从 A 同步」，确认三个节点都在高度 1。选中 C，点击「模拟断网」。C 仍可本地签名、挖矿、复验和导出。
-2. 切回 A，由 Alice 向 Bob 转账 7 Q，勾选「仅加入交易池」后签名。余额保持原样。
-3. 切到 B，在「本地交易池」点击「从 A 接收」。验证通过后可看到同一笔转账。选择「挖矿」，由 Carol 接收奖励。
-4. 在 A 点击「从 B 同步」。应收到 1 个区块，A 和 B 余额依次为 43、7、50 Q，交易池为空。离线的 C 仍停在高度 1。
-5. 选中 C 点击「恢复连接」，再手动同步并点击「验证全链」。此时三个节点应显示同一末块。重新联网不会自动覆盖本地账本。网页按照 A、B、C 的顺序处理持平候选分支，接收待确认交易时会合并所有末块相同的在线来源。
+1. Select B and then C. Click **Sync from A** on each and check that all three nodes reach height 1. On C, click **Disconnect**. C can still sign, mine, verify and export locally.
+2. Switch to A and enter a 7 Q payment from Alice to Bob. Select **Queue for later mining** and click **Sign and queue**. Confirmed balances stay unchanged.
+3. On B, click **Receive from A** in **Local mempool**. The same payment should appear after validation. Open **Mine** and mine a block with Carol as the reward recipient.
+4. On A, click **Sync from B**. A should receive one block. A and B should show balances of 43, 7 and 50 Q and empty mempools. C remains offline at height 1.
+5. Select C and click **Reconnect**. Sync manually, then click **Verify chain**. All three nodes should now show the same tip. Reconnecting alone leaves the local ledger intact. The demo considers tied candidate branches in A, B, C order. When receiving pending transactions, it merges results from all online peers with the same tip.
 
-## 独立节点与重启恢复
+## Standalone nodes and restart recovery
 
-两个进程使用不同的账本文件与端口。在源码目录分别打开两个终端。以下示例使用新的测试账本，不需要账号、私钥文件或外部服务。
+Each process needs its own ledger file and port. Open two terminals in the source directory. These examples start with new test ledgers and need no accounts, private key files or external services.
 
-**终端 A** 先生成包含一次签名转账的账本，再启动节点 A。
+**Terminal A.** Generate a ledger containing one signed payment, then start node A.
 
 ```sh
 node demo.mjs node-a.json
 node peer.mjs --file node-a.json --port 3718
 ```
 
-**终端 B** 首次启动时创建 B 的账本，从 A 拉取并验证区块。
+**Terminal B.** Create B's ledger on first startup, then pull and verify blocks from A.
 
 ```sh
 node peer.mjs --file node-b.json --init --port 3719 --pull 3718 --delta --follow
 ```
 
-- 两个终端打印的 PID 不同，`height` 应同为 2，`tip` 应相同，`supply` 应同为 100 Q。也可在浏览器地址栏打开 [A 状态](http://127.0.0.1:3718/status) 或 [B 状态](http://127.0.0.1:3719/status)。常规接口还包括 `GET /blocks` 和 `GET /sync?have=…`。
-- 在 A 按 Ctrl+C 停止。B 仍保留最后验证过的历史。再停止 B，单独运行 `node peer.mjs --file node-b.json --port 3719`，核对高度、末块哈希与流通量。无需 A 在线。
-- `--init` 仅用于新文件，拒绝覆盖。已有文件应省略它。可先通过 `node verify.mjs node-b.json` 复验账本。也可以把网页导出的账本作为现有文件载入。
-- `--pull` 默认接受另一个本机节点的端口，配置 `--link` 时使用指定私网对端。首次拉取无有效来源时拒绝启动，保留原文件。首次成功后，`--follow` 每轮完成后等待 5 秒再尝试，只采用重验通过且累计工作量严格更高的链。工作量相同保留当前分支，全量同步上限为 16 MiB。
-- `--mine` 接受一个有效的测试地址作为参数，只在启动时挖一个块。节点不持有钱包私钥。可以使用网页中复制的测试地址，但网页退出后该私钥就会丢失。
-- 每个进程使用独立文件，避免多进程共写。写入时校验原末块、同步临时文件并原子替换。启动时从创世块重验，拒绝损坏的文件。若异常掉电后残留同名 `.lock` 文件，请先停止该目录中所有相关进程、备份账本并核验，再清理残留锁。文件被替换后如果目录同步失败，须重新读取文件确认实际状态。
-- 默认使用本机 HTTP，只读且不对公网开放。跨主机需显式配置双向认证，节点需预先指定来源，不支持自动发现。请勿将端口代理至公网。
+- The two terminals should report different process IDs, the same `height` of 2, matching `tip` hashes and the same `supply` of 100 Q. You can also open [A's status](http://127.0.0.1:3718/status) or [B's status](http://127.0.0.1:3719/status) in a browser. Other standard endpoints include `GET /blocks` and `GET /sync?have=…`.
+- Press Ctrl+C in terminal A. B retains the last history it verified. Stop B as well. Restart it alone with `node peer.mjs --file node-b.json --port 3719` and compare the height, tip hash and circulating supply. A can stay offline.
+- Use `--init` only for new files. It refuses to overwrite an existing ledger. Omit it when reopening a ledger. You can verify a file first with `node verify.mjs node-b.json` or load a ledger exported from the browser.
+- By default, `--pull` takes another local node's port. With `--link`, it selects a configured private peer. If no source passes validation on the initial pull, startup fails and preserves the original file. After a successful initial pull, `--follow` waits five seconds after each round before trying again. A node switches only to a fully revalidated chain with strictly greater cumulative work. Ties favor the local branch. Full sync is limited to 16 MiB.
+- `--mine` takes a valid test address and mines one block at startup. The node holds no wallet private keys. You can copy an address from the demo, but its private key disappears when the demo stops.
+- Give each process a separate file to avoid concurrent writers. Before replacing a ledger atomically, the writer verifies the previous tip and flushes the temporary file. Startup replays the chain from genesis and rejects corrupt files. If a power failure leaves a matching `.lock` file, stop all related processes using that directory, back up the ledger and verify it before removing the stale lock. If directory sync fails after replacement, reread the file to determine what actually persisted.
+- The default read-only HTTP interface binds to loopback. Cross-host connections require explicit mutual authentication and preconfigured peers. There is no automatic discovery. Never proxy the ports to the public internet.
 
-### 增量同步与多个来源
+### Incremental sync and multiple sources
 
-- `--delta` 配合 `--pull` 使用。请求列出本地最近的区块哈希，并以逐渐增大的间隔回溯至创世块，最多 32 个哈希。对方从匹配的共同祖先之后开始发送区块，末块一致时为零个区块。遇到深分叉时可能重新传输部分已知区块。
-- 收到变化后本地重建完整候选链，从创世块重验。该选项减少网络传输，磁盘仍保存完整账本。仅在增量路由返回 HTTP 404 时自动请求旧版 `/blocks`。响应和重建后的账本各自上限为 16 MiB。
-- 可重复指定 `--pull`，例如 `--pull 3718 --pull 3719 --delta --follow`。每轮并行向最多 4 个来源请求区块，等各来源验证完毕、失败或超时后选链。本机模式只接受端口且只访问回环地址。单对端私网模式保留端口简写。多对端必须指定已登记的私网 IPv4 和端口，例如 `--pull 10.17.17.1:4718 --pull 10.17.17.2:4718`。
-- 比较各来源已验证的累计工作量。与本地持平时保留本地链。多个更优候选持平时选择参数顺序靠前的来源。跟随过程中某个来源下线不影响其他有效来源，全部失败时保留已有账本。
-- 通过 `/status` 的 `sync` 查看最近一次拉取的模式、有效和失败来源数，以及各有效来源返回的区块数量之和 `receivedBlocks`。不同来源的重复区块也计入。完整同步包含创世块，增量同步不含匹配的起点。
-- `sync.sources` 按参数顺序给出每个来源的地址、成功状态、接收区块数、末块哈希、高度和累计工作量。失败的来源列出 `reason`。私网单次 TCP 建连上限 5 秒，每个 HTTP 请求的总时限 30 秒，含 TLS 握手和传输。旧版回退及交易池拉取会发起单独请求。初次启动时所有来源均不可用会退出，跟随模式会保留账本并继续尝试。
+- Use `--delta` with `--pull`. The request lists recent local block hashes, then steps back toward genesis at increasing intervals, up to 32 hashes. The peer sends blocks after the matching common ancestor and sends zero blocks if the tips match. Deep forks can require retransmitting some known blocks.
+- When a response contains changes, the node reconstructs the entire candidate chain locally and revalidates it from genesis. Incremental sync saves network traffic. The node still stores the full ledger on disk. It falls back to the older `/blocks` route only if the incremental route returns HTTP 404. The response and the reconstructed ledger each have a 16 MiB limit.
+- Repeat `--pull` to select multiple peers, for example `--pull 3718 --pull 3719 --delta --follow`. Each round requests blocks from up to four sources in parallel and waits for all to validate, fail or time out before choosing a chain. Local mode takes only ports and connects only to loopback. Single-peer private mode still accepts a port alone. For multiple private peers, use registered private IPv4 addresses and ports, for example `--pull 10.17.17.1:4718 --pull 10.17.17.2:4718`.
+- The node compares verified cumulative work. It keeps the local chain on a tie. If several better candidates tie, the first source in argument order wins. In follow mode, one unavailable source does not block the others. If all fail, the node retains its current ledger.
+- The `sync` field in `/status` reports the most recent pull mode, counts of valid and failed sources and `receivedBlocks`, the total block count from valid sources. This includes duplicates from different peers. A full sync counts genesis. Incremental sync excludes the matched starting block.
+- `sync.sources` lists each source in argument order, including its address, success status, received block count, tip hash, height and cumulative work. Failed sources include a `reason`. Private TCP connections have five seconds to connect. Each HTTP request has a total budget of 30 seconds, including the TLS handshake and transfer. A fallback or mempool pull starts a separate request. If all sources fail during startup, the node exits. In follow mode it keeps its ledger and retries.
 
-## 离线测试钱包与转账
+## Offline test wallet and payments
 
-命令行钱包与网页的演示钱包相互独立。签名工具只读本地账本，不开网络监听。以下 Bash 示例仅用于无价值的测试币。为便于理解，在本机两个目录模拟离线端和节点端。要获得物理隔离，须在断网设备单独运行签名端，仅往返复制账本和签名交易。
+The CLI wallet is independent of the demo wallets. The signer reads a local ledger and opens no network listener. These Bash examples use test coins with no monetary value. Two directories on one computer stand in for an offline signer and an online node. For physical isolation, run the signer on a disconnected device and transfer only the ledger and signed transaction between devices.
 
-先在签名端创建加密备份。每次运行函数时输入同一组 12–256 字符的独立测试口令。输入不会回显，勿把口令写入命令参数、脚本或项目文件。
+Create an encrypted backup on the signing device. Each time the function runs, enter the same dedicated test passphrase of 12–256 characters. The terminal hides your input. Keep the passphrase out of command arguments, scripts and project files.
 
 ```bash
 function qbit_test_wallet() {
   local test_phrase
-  IFS= read -r -s -p '请输入测试口令 ' test_phrase || return 1
+  IFS= read -r -s -p 'Enter the test passphrase ' test_phrase || return 1
   printf '\n' >&2
   printf '%s\n' "$test_phrase" | node offline.mjs "$@"
 }
@@ -86,107 +86,107 @@ cp -n private/test.qwallet private/copy.qwallet
 qbit_test_wallet address --wallet private/copy.qwallet
 ```
 
-核对两次输出的地址相同。将这个公开地址用作下面的 PAYER，另从网页测试钱包复制两个不同的测试地址作为 PAYEE 和 MINER。备份副本与口令留在签名端。请在两端分别设置需要的公开地址变量。
+Check that both commands report the same address. Use that public address for `PAYER`. Copy two different test addresses from the demo for `PAYEE` and `MINER`. Keep the backup and passphrase on the signing device. Set the public address variables needed on each device.
 
 ```bash
-PAYER='替换为离线测试钱包地址'
-PAYEE='替换为收款测试地址'
-MINER='替换为矿工测试地址'
+PAYER='replace-with-offline-test-wallet-address'
+PAYEE='replace-with-recipient-test-address'
+MINER='replace-with-miner-test-address'
 ```
 
-1. 在节点端执行 `node peer.mjs --file node-pay.json --init --mine "$PAYER"`。等待显示高度 1，按 Ctrl+C 停止，把公开账本 node-pay.json 复制到签名端。
-2. 在签名端核对账本来源、收款地址和金额，执行 `qbit_test_wallet sign --wallet private/copy.qwallet --ledger node-pay.json --to "$PAYEE" --amount 2.5 --out pay.qtx`。核对回执后仅把 pay.qtx 传回节点端。
-3. 在节点端执行 `node peer.mjs --file node-pay.json --mine "$MINER" --tx pay.qtx`。节点独立检查签名、所有权和余额后出块，不需要钱包。预期高度 2，付款方 47.5 Q，收款方 2.5 Q，矿工 50 Q。重复提交同一交易将被拒绝。
+1. On the node, run `node peer.mjs --file node-pay.json --init --mine "$PAYER"`. Wait for height 1, press Ctrl+C and copy the public ledger `node-pay.json` to the signing device.
+2. On the signer, verify the ledger's source, the recipient and the amount. Run `qbit_test_wallet sign --wallet private/copy.qwallet --ledger node-pay.json --to "$PAYEE" --amount 2.5 --out pay.qtx`. Check the receipt, then send only `pay.qtx` back to the node.
+3. On the node, run `node peer.mjs --file node-pay.json --mine "$MINER" --tx pay.qtx`. The node independently checks the signature, ownership and balance before mining. It needs no wallet. Expect height 2 and balances of 47.5 Q for the payer, 2.5 Q for the recipient and 50 Q for the miner. The node rejects a repeat submission.
 
-备份使用 Node 原生 scrypt 和 AES-256-GCM，加密文件中公开测试地址。口令丢失无法恢复，文件不得公开。节点检查交易是否符合当前账本，签名不绑定特定分支的末块。只有在本机测试进程间验证过此流程，不代表经过安全审计或硬件隔离验证。
+Backups use Node's native scrypt and AES-256-GCM. The encrypted file exposes the public test address. Keep the file private. Lost passphrases cannot be recovered. The node checks each payment against the current ledger. Its signature does not bind it to a particular branch tip. This workflow has been tested only between local processes. It has not undergone an independent security audit or a test on physically isolated hardware.
 
-## 待确认交易池
+## Mempool
 
-也可以把上一步的第 3 步拆成两次启动，首次入池后按 Ctrl+C 停止，第二次启动时打包。
+You can split step 3 above across two launches. Press Ctrl+C after the first launch queues the payment. Use the second launch to mine it.
 
 ```sh
 node peer.mjs --file node-pay.json --pool --tx pay.qtx
 node peer.mjs --file node-pay.json --pool --mine "$MINER"
 ```
 
-- `--tx` 可重复。交易须已签名且只能花费已确认的输出。同一输入只预留给第一笔通过验证的交易。显式开启 `--pool` 后，账本旁的 `.pending` 文件只缓存公开签名交易。每个账本和对应缓存请仅由一个节点使用。
-- 每池上限 512 笔和 4,000,000 字节。按到达顺序选择符合区块容量的交易，未打包的交易留在池中。重启、出块和换链时重验，已确认、冲突或失效的交易被移除。账本为准，缓存独立写入。启用交易池后，换链时优先保留仍有效的本地排队交易，然后按原顺序尝试恢复被撤销的支付。已确认、冲突、依赖未确认父交易或超出容量的支付会跳过。
-- 默认只在本地排队。`--relay` 必须搭配 `--pool`，会允许能够访问该节点的对端读取全部待确认签名交易，包括金额和地址。只在可信私网或本机开启。有密钥的签名端保持离线。
+- Repeat `--tx` to submit multiple signed payments. Each can spend only confirmed outputs. The first valid transaction to reserve an input has priority. With `--pool` enabled, the `.pending` file alongside the ledger caches only public signed transactions. Use each ledger and its cache with only one node.
+- Each pool holds at most 512 transactions and 4,000,000 bytes. The miner selects transactions that fit in the block in arrival order. The rest stay queued. On restart, mining or a chain switch, the node rechecks the pool and drops confirmed, conflicting or invalid transactions. The ledger is authoritative. The cache is written separately. During a chain switch with the pool enabled, valid local pending payments take priority. The node then tries to restore payments from the discarded branch in their original order. It skips confirmed payments, conflicts, payments that depend on unconfirmed parents and payments that exceed capacity.
+- Queuing is local by default. `--relay` requires `--pool` and lets peers with access to the node read all pending signed transactions, including amounts and addresses. Enable it only on a trusted private network or loopback. Keep the device holding signing keys offline.
 
-### 在两个独立进程间转发交易
+### Relay transactions between two processes
 
-以下例子接续「离线测试钱包与转账」的第 2 步。请用新账本，勿提前执行第 3 步。节点 B 不需要取得签名文件或钱包备份。
+Continue from step 2 of [Offline test wallet and payments](#offline-test-wallet-and-payments). Use a fresh ledger and skip step 3 for now. Node B needs neither the signed transaction file nor the wallet backup.
 
-1. 启动 A 并排队。运行 `node peer.mjs --file node-pay.json --port 3720 --pool --relay --tx pay.qtx`。
-2. 在另一终端运行 `node peer.mjs --file node-b2.json --port 3721 --init --pool --relay --pull 3720 --delta`。B 的 `pending` 和 `sync.relayAdded` 均应为 1。用 Ctrl+C 停止 B，保留其账本和交易池。
-3. 在 B 终端设置上文的矿工地址后运行 `node peer.mjs --file node-b2.json --port 3721 --pool --relay --mine "$MINER"`。确认后交易池应为空。
-4. 停止 A 后运行 `node peer.mjs --file node-pay.json --port 3720 --pool --relay --pull 3721 --delta`。应当仅接收一个区块，清除本地待确认交易。核对双方 `tip` 一致并停止节点。
+1. Start A and queue the payment with `node peer.mjs --file node-pay.json --port 3720 --pool --relay --tx pay.qtx`.
+2. In another terminal, run `node peer.mjs --file node-b2.json --port 3721 --init --pool --relay --pull 3720 --delta`. B should report 1 for both `pending` and `sync.relayAdded`. Stop B with Ctrl+C, keeping its ledger and mempool.
+3. Set the miner address in B's terminal as above. Run `node peer.mjs --file node-b2.json --port 3721 --pool --relay --mine "$MINER"`. The mempool should be empty after confirmation.
+4. Stop A and run `node peer.mjs --file node-pay.json --port 3720 --pool --relay --pull 3721 --delta`. A should receive exactly one block and clear the local pending payment. Verify that both nodes report the same `tip`, then stop them.
 
-两端均须开启转发。拉取方只向已验证且末块一致的来源请求 `GET /pending?tip=…`，随后逐笔核对签名与输入。仅启用 `--relay` 不会主动推送。添加 `--follow` 后即使没有新区块也会尝试拉取。对方关闭转发时返回 404，末块已改变时返回 409。接收失败不撤销已通过验证的账本。网络传输上限为 512 笔及 4,010,000 字节，实际入池仍受本地容量限制。
+Enable relay on both nodes. A pulling node requests `GET /pending?tip=…` only from validated sources with a matching tip, then checks each signature and input. The `--relay` flag alone never pushes transactions. With `--follow`, the node attempts to fetch pending payments even when no blocks have arrived. The peer returns 404 when relay is off or 409 when its tip has changed. A failed relay leaves the validated ledger intact. Network transfer limits are 512 transactions and 4,010,000 bytes. Local capacity still limits admission.
 
-## 私网运行与复验
+## Run and verify a private network
 
-### 三台独立主机
+### Three independent hosts
 
-请先在隔离私网内为 A、B、C 分配地址。以下使用 `10.17.17.1`、`10.17.17.2`、`10.17.17.3` 演示。要使用其他地址，生成配置和运行命令时须一起更换。所有节点使用同一版源码和相同的端口号。
+Assign addresses to A, B and C on an isolated private network. The examples use `10.17.17.1`, `10.17.17.2` and `10.17.17.3`. If you use other addresses, change them in both the configuration and the commands. Use the same source version and port number on all nodes.
 
-在可信的离线准备机执行一次，目标目录必须尚不存在。
+Run this once on a trusted offline computer. The target directory must not exist yet.
 
 ```sh
 mkdir -p private
 node lab/create-mesh.mjs private/mesh 10.17.17.1 10.17.17.2 10.17.17.3
 ```
 
-工具接受 2 至 5 个互不相同的 RFC 1918 IPv4 地址，按顺序输出 A 至 E 中对应数量的目录。每个目录包含自己的 `self.key`、`self.crt`、地址列表 `link.json` 和按列表顺序编号的 `peer-0.crt` 等对端公钥证书。TLS 1.3 身份认证使用传统 P-256 证书，签名交易仍由 ML-DSA-65 验证。证书有效期为 7 天。
+The tool takes two to five distinct RFC 1918 IPv4 addresses and creates the corresponding directories in order, starting at A and ending no later than E. Each directory contains the node's own `self.key` and `self.crt`, an address list in `link.json` and peer certificates numbered by list order, starting with `peer-0.crt`. TLS 1.3 uses conventional P-256 certificates for peer authentication. Transaction verification still uses ML-DSA-65. Certificates are valid for seven days.
 
-通过可信渠道分别将 A、B、C 各自目录放在对应主机的 `private/mesh/A`、`private/mesh/B`、`private/mesh/C`。严禁在主机间共享其余节点的私钥。保持目录权限 0700，私钥权限 0600。核对系统时钟和各对端证书。更换证书时需同步更新所有受影响的配置并重启节点。每台主机只应向测试网内指定伙伴开放该端口。
+Use a trusted channel to place each directory on its own host at `private/mesh/A`, `private/mesh/B` or `private/mesh/C`. Never give a host another node's private key. Keep directory permissions at 0700 and private keys at 0600. Check system clocks and peer certificates. When rotating certificates, update all affected configurations together and restart the nodes. Each host should expose the test port only to its designated peers.
 
-在 A 生成测试账本并先启动 A。
+On A, generate a test ledger and start the first node.
 
 ```sh
 node demo.mjs node-a.json
 node peer.mjs --file node-a.json --port 4718 --link private/mesh/A --pool --relay
 ```
 
-在 B 拉取 A 的账本。初次启动使用 `--init`。
+On B, pull A's ledger. Use `--init` on the first launch.
 
 ```sh
 node peer.mjs --file node-b.json --init --port 4718 --link private/mesh/B --pool --relay --pull 10.17.17.1:4718 --delta --follow
 ```
 
-在 C 同时选择两个已登记对端，在首次同步时检查 `sync.validSources` 为 2。
+On C, select both configured peers. Check that `sync.validSources` is 2 on the initial sync.
 
 ```sh
 node peer.mjs --file node-c.json --init --port 4718 --link private/mesh/C --pool --relay --pull 10.17.17.1:4718 --pull 10.17.17.2:4718 --delta --follow
 ```
 
-节点使用主动拉取。上述示例中 A 提供账本，B 和 C 定时拉取。要让 A 也能追赶其他节点，等 B、C 启动后停止 A，用原账本重新启动并增加 `--pull 10.17.17.2:4718 --pull 10.17.17.3:4718 --delta --follow`。B 也可在停止后加上 C 作为第二来源。已有账本务必去掉 `--init`。完整的掉线、交易与跨节点核对实验可按 [三机演练说明](lab/README-base.md) 自动运行。
+Nodes pull data on request. In this example, A serves the ledger while B and C pull periodically. To let A catch up with other nodes too, wait until B and C have started. Stop A, then restart it with the same ledger and add `--pull 10.17.17.2:4718 --pull 10.17.17.3:4718 --delta --follow`. You can also stop B and restart it with C as a second source. Always omit `--init` when opening an existing ledger. Follow the [three-VM lab guide](lab/README-base.md) to automate the full outage, payment and cross-check scenario.
 
-### 兼容旧版的双节点配置
+### Legacy two-node configuration
 
-仅在隔离的私网中操作。默认保持 127.0.0.1。以下为两台主机的示例，请用各自的实际私网 IP。在可信临时目录生成两份配置，将 A 和 B 各自的目录单独交给对应主机，保留 `self.key` 的 0600 权限。不要传送另一方的私钥。使用精确的对端证书与 IP 校验，证书有效期七天。TLS 1.3 传输身份认证使用传统 P-256 证书，交易签名独立使用 ML-DSA-65。
+Work only on an isolated private network. The default binding is `127.0.0.1`. Replace the two sample addresses below with the hosts' actual private IPs. Generate two configurations in a trusted temporary directory and give each host only its own directory. Keep `self.key` at mode 0600 and never transfer the other host's private key. Each node verifies the exact pinned peer certificate and IP. Certificates last seven days. TLS 1.3 uses conventional P-256 certificates for authentication. Transaction signatures independently use ML-DSA-65.
 
 ```sh
 mkdir -p private
 sh lab/create-link.sh private/pair 10.17.17.1 10.17.17.2
 ```
 
-主机 A 在源码目录运行。主机 B 仅需预先取得自己的配置目录。
+On A, run these commands from the source directory. B only needs its own configuration in advance.
 
 ```sh
 node demo.mjs node-a.json
 node peer.mjs --file node-a.json --port 4718 --link private/pair/A
 ```
 
-主机 B 首次启动时使用以下命令，再次启动时去掉 `--init`。
+On B, use the following command for the first launch. Omit `--init` on subsequent launches.
 
 ```sh
 node peer.mjs --file node-b.json --init --port 4718 --link private/pair/B --pull 4718 --delta --follow
 ```
 
-[虚拟机复现实验](lab/README-base.md) 使用两台或三台独立 Linux 虚拟机、不同内核启动实例与 ext4 磁盘。它们共享物理宿主机。复现实验不需要公网、云服务账号或真实资产。
+The [reproducible VM tests](lab/README-base.md) use two or three independent Linux VMs with separate kernel instances and ext4 disks on a single physical host. Running the tests requires no public network, cloud account or real assets.
 
-## 无界面演示与复验
+## Headless demo and verification
 
 ```sh
 node demo.mjs
@@ -194,45 +194,45 @@ node verify.mjs example.json
 node --test --test-isolation=none --test-reporter=spec
 ```
 
-第一条命令在内存中运行完整流程。若改用 `node demo.mjs my-run.json`，会额外导出到一个新文件。第二条命令验证随包提供的公开样例。其高度为 2，总量为 100 Q，末块哈希为 `000854c583bc313395e94e76fea575956a83092fd41012dd76cb337d18545794`。每次重新演示会生成新钱包，哈希随之变化。测试套件会短暂启动本地 HTTP 监听和子进程，完成后自行退出。
+The first command runs the whole demo in memory. Use `node demo.mjs my-run.json` to export the ledger to a new file as well. The second command checks the bundled public example. Expect height 2, a supply of 100 Q and tip hash `000854c583bc313395e94e76fea575956a83092fd41012dd76cb337d18545794`. Each new demo generates fresh wallets, so its hashes will differ. The test suite briefly starts local HTTP listeners and child processes and shuts them down on completion.
 
-## 协议要点
+## Protocol rules
 
-| 模块 | 本版规则 |
+| Area | Rules in v0.6 |
 | --- | --- |
-| 发行 | 创世块零奖励，无预分配。第 1 至 210,000 块每块 50 Q，随后每 210,000 块减半，按最小单位向下取整。上限 2,100 万 Q，按规则累计可发行 20,999,999.9769 Q。没有固定的日历减半日期。 |
-| 金额 | 1 Q 等于 100,000,000 个最小单位。账本只用安全范围内的整数，网页接口以十进制字符串传输。 |
-| 交易 | 一个签名者可以合并多个属于自己的未花费输出。输入总额必须等于输出总额，手续费为零。新区块内的输出从下一块开始可用。 |
-| 签名 | 使用 Node.js 原生加密库的 ML-DSA-65，参见 [NIST FIPS 204](https://doi.org/10.6028/NIST.FIPS.204)。公钥以 1,974 字节的 SPKI DER 编码，签名为 3,309 字节，传输使用标准 Base64。样例中包含一笔转账和找零的完整区块约为 7.8 kB。 |
-| 地址 | 前缀 qdev1，接公钥 DER 的 SHA-256 小写十六进制，再附加前述完整字符串 SHA-256 的前 8 个十六进制字符作为校验和。 |
-| 交易与区块标识 | 为兼容更名前的账本与签名，网络标识沿用 `qchain-devnet-v1`。签名消息、交易 ID、奖励输出、交易列表和区块头分别使用不同的用途标记。固定顺序的 JSON 数组定义编码。交易 ID 不含签名，区块承诺覆盖签名及交易顺序。 |
-| 挖矿与同步 | 区块头编码后附 8 字节大端 nonce，做两次 SHA-256。第 1 至 4 块难度为 12 位。第 5 块开始把秒级时间戳和难度写入区块头，要求哈希的前指定位为零。每块工作量为 2 的难度次方，创世块不计。累计工作量更高的有效链胜出。 |
-| 容量 | 每块最多 1,000,000 字节紧凑 JSON、256 笔普通交易，每笔最多 256 个输入和 256 个输出。网页演示限制为 500 块，命令行验证文件最大 16 MiB。 |
+| Issuance | Genesis pays no reward. There is no initial allocation. Blocks 1 through 210,000 pay 50 Q each. The subsidy halves every 210,000 blocks, rounded down to the smallest unit. The cap is 21 million Q. The schedule allows a total of 20,999,999.9769 Q. Halvings have no fixed calendar dates. |
+| Amounts | 1 Q equals 100,000,000 base units. The ledger uses safe integers only. The web API transmits decimal strings. |
+| Transactions | One signer can combine multiple unspent outputs they own. Total input value must equal total output value. Fees are zero. Outputs created in a block become spendable in the next block. |
+| Signatures | The native Node.js crypto library implements ML-DSA-65, specified in [NIST FIPS 204](https://doi.org/10.6028/NIST.FIPS.204). The SPKI DER public key occupies 1,974 bytes and the signature 3,309 bytes. Both travel as standard Base64. A full example block with one payment and change takes about 7.8 kB. |
+| Addresses | Append the lowercase hexadecimal SHA-256 digest of the DER public key to `qdev1`. For the checksum, append the first eight hex characters of the SHA-256 digest of that entire string. |
+| Transaction and block identifiers | The network keeps `qchain-devnet-v1` for compatibility with ledgers and signatures from before the rename. Signing messages, transaction IDs, reward outputs, transaction lists and block headers each use distinct domain tags. Fixed-order JSON arrays define the encoding. Transaction IDs exclude signatures. The block commitment covers signatures and transaction order. |
+| Mining and sync | Append an eight-byte big-endian nonce to the encoded block header and apply SHA-256 twice. Blocks 1–4 use 12 difficulty bits. From block 5 onward, the header includes a timestamp in seconds and the difficulty. The hash must begin with the required number of zero bits. Work per block is 2 raised to the difficulty in bits. Genesis contributes zero. The valid chain with greater cumulative work wins. |
+| Capacity | A block holds at most 1,000,000 bytes of compact JSON and up to 256 regular transactions. Each transaction allows up to 256 inputs and 256 outputs. The web demo limits the chain to 500 blocks. The CLI verifier accepts files up to 16 MiB. |
 
-## 难度规则与限制
+## Difficulty and compatibility
 
-- 第 5 块开始，时间戳严格递增，不能超出本机时间 120 秒。自第 11 块起每 6 块调整一次。上一组六个时间戳给出五段间隔，合计目标 50 秒。耗时少于 35 秒加 1 位，超过 70 秒减 1 位，边界包含在保持区间内。难度范围 9–16 位。
-- 运行 `node simulate.mjs` 可用相同种子复现五组各 600 块的模拟。目标是每块 10 秒，短窗口波动和难度上下限会使实际平均值偏离目标。测试参数不构成稳定性或抗攻击能力保证。
-- **历史兼容范围** 保留原网络标识、创世块以及高度 0–4 的区块格式。旧版本在高度 5 及以上生成的定难度账本不能直接导入。请保留旧文件，并用对应旧版本核验。不要把两个版本混接在同一测试网络。
+- From block 5, timestamps must increase strictly and stay within 120 seconds ahead of the local clock. Retargeting starts at block 11 and repeats every six blocks. The previous six timestamps span five intervals with a combined target of 50 seconds. Below 35 seconds, difficulty rises by one bit. Above 70 seconds, it falls by one bit. It stays unchanged from 35 through 70 seconds inclusive. Difficulty ranges from 9 to 16 bits.
+- Run `node simulate.mjs` to reproduce five seeded simulations of 600 blocks each. The target is 10 seconds per block. Short windows and difficulty limits can move the actual average away from the target. The test parameters offer no guarantee of stability or resistance to attacks.
+- **Older ledgers.** Qbit retains the original network ID, genesis block and block format at heights 0–4. Fixed-difficulty ledgers from older versions at height 5 or above cannot be imported directly. Keep the old files and verify them with the matching version. Do not mix those versions on one test network.
 
-## 验收边界
+## Scope of validation
 
-ML-DSA-65 用于交易签名。该版本使用低难度、短窗口和整链重放，适合私有功能验证。未验证跨物理机故障容错，没有执行独立安全审计、公开压力测试或真实资产托管。网页及离线签名示例不应存入任何有价值的密钥。私网演练结束后测试虚拟机关闭。公开测试与主网上线均不在本次范围。
+ML-DSA-65 protects transaction signatures. Low difficulty, short adjustment windows and full-chain replay suit private functional testing. The tests did not cover failures across physical machines, an independent security audit, public stress testing or custody of real assets. Keep valuable keys out of the web and offline signing examples. The VMs shut down after the private tests. A public testnet and mainnet launch are outside this release's scope.
 
-## 验收记录
+## Acceptance records
 
-[开发日志](PROGRESS.md) 记录版本变化。v0.6 附有 [91 项测试记录](evidence/v0.6/regression.txt)、[三机恢复](evidence/v0.6/mesh.json)、[双机转发](evidence/v0.6/relay.json)、[断网重连](evidence/v0.6/basic.json) 和 [调难分叉](evidence/v0.6/retarget.json)。虚拟机记录使用 UTC，报告使用新加坡时间。
+See the [development log](PROGRESS.md) for release history. The v0.6 records cover [91 tests](evidence/v0.6/regression.txt), [three-VM recovery](evidence/v0.6/mesh.json), [two-VM relay](evidence/v0.6/relay.json), [reconnection after a partition](evidence/v0.6/basic.json) and [a fork after a difficulty adjustment](evidence/v0.6/retarget.json). The VM records use UTC. The report uses Singapore time.
 
-在交付版根目录运行 `node lab/verify-evidence.mjs` 可离线核对 16 个不同受测文件的 SHA-256、4 轮演练关键事件与测试计数。该命令不能证明记录来源或代替重新运行。修改受测文件后摘要会变化，请保留原版用于对照。历史记录保留在 `evidence/v0.5/` 与 `evidence/` 顶层。
+From the release root, run `node lab/verify-evidence.mjs` to check SHA-256 digests for 16 distinct files, key events in the four lab runs and the test counts offline. This check cannot authenticate the records or replace a rerun. Editing tested files changes their digests. Keep the original release for comparison. Earlier records remain in `evidence/v0.5/` and at the top level of `evidence/`.
 
-## 文件导航
+## Source guide
 
-- `mempool.mjs` 维护交易池，`difficulty.mjs` 与 `simulate.mjs` 负责调难及模拟。
-- `link.mjs` 负责私网双向认证，`lab/` 提供虚拟机验收工具。
-- `offline.mjs` 与 `backup.mjs` 负责离线签名和加密测试备份。
-- `wallet.mjs` 生成密钥、派生地址、签名与验签。
-- `chain.mjs` 维护 UTXO、出块、金额校验和整链重放。
-- `peer.mjs` 提供只读节点接口，`sync.mjs` 负责增量传输与候选链重建，`store.mjs` 负责验证、保存与恢复。
-- `server.mjs` 与 `web/` 提供本地节点控制台和区块浏览器。
-- `demo.mjs`、`verify.mjs` 与 `example.json` 提供无界面演示和可核验的样例。
-- `test/` 覆盖钱包、交易、发行、同步、错误回滚及 HTTP 访问限制。
+- `mempool.mjs` manages pending transactions. `difficulty.mjs` and `simulate.mjs` handle retargeting and simulation.
+- `link.mjs` handles mutual authentication on the private network. `lab/` contains the VM test tools.
+- `offline.mjs` and `backup.mjs` provide offline signing and encrypted test backups.
+- `wallet.mjs` generates keys, derives addresses, signs messages and verifies signatures.
+- `chain.mjs` manages the UTXO set, mining, amount checks and full-chain replay.
+- `peer.mjs` serves the read-only node API. `sync.mjs` handles incremental transfers and candidate chain reconstruction. `store.mjs` verifies, saves and restores ledgers.
+- `server.mjs` and `web/` provide the local node console and block explorer.
+- `demo.mjs`, `verify.mjs` and `example.json` provide a headless demo and a verifiable sample ledger.
+- `test/` covers wallets, transactions, issuance, sync, rollback on errors and HTTP access restrictions.

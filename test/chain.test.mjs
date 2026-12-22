@@ -53,7 +53,7 @@ test('mining, combining UTXOs, making change and spending the exact balance cons
   const chain = new Chain();
   assert.deepEqual(chain.snapshot(), [GENESIS]);
   assert.equal(chain.supply, 0);
-  assert.throws(() => chain.payment(alice, bob.address, 1), /余额不足/);
+  assert.throws(() => chain.payment(alice, bob.address, 1), /Insufficient funds/);
   chain.mine(alice.address);
   chain.mine(alice.address);
   const value = 50 * UNIT + 1;
@@ -89,11 +89,11 @@ test('reject invalid addresses, values, ambiguous input IDs and unknown fields',
   assert.throws(() => chain.balance('invalid'));
   assert.throws(() => chain.payment(alice, 'invalid', 1));
   for (const n of [0, 0.1, 50 * UNIT + 1]) assert.throws(() => chain.payment(alice, bob.address, n));
-  assert.throws(() => chain.mine(miner.address, [{ ...tx, extra: true }]), /字段/);
-  assert.throws(() => chain.mine(miner.address, [{ ...tx, inputs: [] }]), /列表/);
-  assert.throws(() => chain.mine(miner.address, [{ ...tx, inputs: [tx.inputs[0] + '0'] }]), /输入格式/);
+  assert.throws(() => chain.mine(miner.address, [{ ...tx, extra: true }]), /fields/);
+  assert.throws(() => chain.mine(miner.address, [{ ...tx, inputs: [] }]), /list/);
+  assert.throws(() => chain.mine(miner.address, [{ ...tx, inputs: [tx.inputs[0] + '0'] }]), /input format/);
   tx.outputs[0].value = -1;
-  assert.throws(() => chain.mine(miner.address, [tx]), /输出地址或金额/);
+  assert.throws(() => chain.mine(miner.address, [tx]), /output address or amount/);
   assert.equal(chain.height, 1);
 });
 
@@ -105,12 +105,12 @@ test('reject duplicate inputs, unknown outputs, competing spends and transaction
   const duplicate = { ...tx, inputs: [...tx.inputs, ...tx.inputs] };
   const missing = { ...tx, inputs: [tx.inputs[0].replace(/:0$/, ':1')] };
   for (const batch of [[duplicate], [missing], [tx, other]]) {
-    assert.throws(() => chain.mine(miner.address, batch), /输入不存在或已花费/);
+    assert.throws(() => chain.mine(miner.address, batch), /Input is missing or already spent/);
     assert.deepEqual(chain.snapshot(), before);
     assert.equal(chain.verify(), true);
   }
   chain.mine(miner.address, [tx]);
-  assert.throws(() => chain.mine(miner.address, [tx]), /输入不存在或已花费/);
+  assert.throws(() => chain.mine(miner.address, [tx]), /Input is missing or already spent/);
   assert.equal(chain.balance(bob.address), UNIT);
   assert.equal(chain.supply, 100 * UNIT);
 });
@@ -123,7 +123,7 @@ test('same-block outputs are unavailable until the next block', () => {
     outputs: [{ address: alice.address, value: UNIT }],
   };
   second.signature = signBytes(bob.privateKey, signingBytes(second));
-  assert.throws(() => chain.mine(miner.address, [tx, second]), /输入不存在或已花费/);
+  assert.throws(() => chain.mine(miner.address, [tx, second]), /Input is missing or already spent/);
   chain.mine(miner.address, [tx]);
   chain.mine(miner.address, [second]);
   assert.equal(chain.balance(alice.address), 50 * UNIT);
@@ -135,17 +135,17 @@ test('ownership, exact sums and the signed recipient are independently enforced'
   const tx = chain.payment(alice, bob.address, 50 * UNIT);
   const notOwner = { ...tx, publicKey: bob.publicKey };
   notOwner.signature = signBytes(bob.privateKey, signingBytes(notOwner));
-  assert.throws(() => chain.mine(miner.address, [notOwner]), /输入不属于签名者/);
+  assert.throws(() => chain.mine(miner.address, [notOwner]), /Input does not belong to the signer/);
   for (const delta of [1, -1]) {
     const changed = structuredClone(tx);
     changed.outputs[0].value += delta;
     changed.signature = signBytes(alice.privateKey, signingBytes(changed));
-    assert.throws(() => chain.mine(miner.address, [changed]), delta > 0 ? /输出超过输入/ : /金额不相等/);
+    assert.throws(() => chain.mine(miner.address, [changed]), delta > 0 ? /Outputs exceed inputs/ : /totals do not match/);
   }
   const redirected = structuredClone(tx);
   redirected.outputs[0].address = miner.address;
-  assert.throws(() => chain.mine(miner.address, [redirected]), /签名无效/);
-  assert.throws(() => chain.mine(miner.address, [{ ...tx, signature: '' }]), /签名无效/);
+  assert.throws(() => chain.mine(miner.address, [redirected]), /Invalid transaction signature/);
+  assert.throws(() => chain.mine(miner.address, [{ ...tx, signature: '' }]), /Invalid transaction signature/);
   assert.equal(chain.balance(alice.address), 50 * UNIT);
   assert.equal(chain.height, 1);
   assert.equal(chain.verify(), true);
@@ -155,7 +155,7 @@ test('sync retains a tied tip, replays a longer fork and isolates snapshots', ()
   const local = fundedChain();
   const remote = new Chain();
   remote.mine(bob.address);
-  assert.throws(() => local.sync(remote.snapshot()), /没有更长的链/);
+  assert.throws(() => local.sync(remote.snapshot()), /does not have a longer chain/);
   assert.equal(local.balance(alice.address), 50 * UNIT);
   remote.mine(miner.address, [remote.payment(bob, alice.address, 1)]);
   const candidate = JSON.parse(JSON.stringify(remote.snapshot()));
@@ -176,11 +176,11 @@ test('invalid longer chains leave both the tip and the UTXO set unchanged', () =
   remote.mine(miner.address, [remote.payment(bob, alice.address, 1)]);
   const before = local.snapshot();
   for (const [mutate, reason] of [
-    [blocks => { blocks[0].reward++; }, /创世区块/],
-    [blocks => { blocks[2].previous = GENESIS.hash; }, /区块链接/],
-    [blocks => { blocks[2].reward++; }, /奖励/],
-    [blocks => { blocks[2].transactions[0].signature = ''; }, /交易承诺/],
-    [blocks => { blocks[2].hash = 'f'.repeat(64); }, /工作量证明/],
+    [blocks => { blocks[0].reward++; }, /genesis block/],
+    [blocks => { blocks[2].previous = GENESIS.hash; }, /block link/],
+    [blocks => { blocks[2].reward++; }, /reward/],
+    [blocks => { blocks[2].transactions[0].signature = ''; }, /Transaction commitment/],
+    [blocks => { blocks[2].hash = 'f'.repeat(64); }, /proof of work/],
   ]) {
     const candidate = remote.snapshot();
     mutate(candidate);

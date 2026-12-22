@@ -20,7 +20,7 @@ function check(ok, reason) {
 function fields(obj, names) {
   check(obj && Object.getPrototypeOf(obj) === Object.prototype &&
     Object.keys(obj).length === names.length &&
-    names.every(name => Object.hasOwn(obj, name)), '字段格式错误');
+    names.every(name => Object.hasOwn(obj, name)), 'Invalid fields');
 }
 
 function validValue(n) {
@@ -29,21 +29,21 @@ function validValue(n) {
 
 export function parseAmount(text) {
   check(typeof text === 'string' && /^(0|[1-9]\d{0,7})(\.\d{1,8})?$/.test(text),
-    '请填写正数，最多 8 位小数');
+    'Enter a positive number with up to 8 decimal places');
   const [whole, fraction = ''] = text.split('.');
   const n = Number(whole) * UNIT + Number(fraction.padEnd(8, '0'));
-  check(validValue(n), '金额超出范围');
+  check(validValue(n), 'Amount out of range');
   return n;
 }
 
 export function formatAmount(n) {
-  check(n === 0 || validValue(n), '金额超出范围');
+  check(n === 0 || validValue(n), 'Amount out of range');
   const tail = String(n % UNIT).padStart(8, '0').replace(/0+$/, '');
   return String(Math.floor(n / UNIT)) + (tail ? '.' + tail : '');
 }
 
 export function subsidy(height) {
-  check(Number.isSafeInteger(height) && height >= 0, '区块高度错误');
+  check(Number.isSafeInteger(height) && height >= 0, 'Invalid block height');
   if (!height) return 0;
   const era = Math.floor((height - 1) / INTERVAL);
   return era >= 33 ? 0 : Math.floor(50 * UNIT / 2 ** era);
@@ -103,20 +103,20 @@ export function blockBytes(block) {
 }
 
 function list(items, min, max) {
-  check(Array.isArray(items) && items.length >= min && items.length <= max, '列表长度错误');
+  check(Array.isArray(items) && items.length >= min && items.length <= max, 'Invalid list length');
 }
 
 function validateShape(tx) {
   fields(tx, ['publicKey', 'inputs', 'outputs', 'signature']);
-  check(typeof tx.publicKey === 'string' && typeof tx.signature === 'string', '签名字段错误');
+  check(typeof tx.publicKey === 'string' && typeof tx.signature === 'string', 'Invalid signature fields');
   list(tx.inputs, 1, MAX_ITEMS);
   list(tx.outputs, 1, MAX_ITEMS);
   for (const input of tx.inputs) {
-    check(typeof input === 'string' && /^[0-9a-f]{64}:(0|[1-9]\d{0,2})$/.test(input), '输入格式错误');
+    check(typeof input === 'string' && /^[0-9a-f]{64}:(0|[1-9]\d{0,2})$/.test(input), 'Invalid input format');
   }
   for (const output of tx.outputs) {
     fields(output, ['address', 'value']);
-    check(validAddress(output.address) && validValue(output.value), '输出地址或金额错误');
+    check(validAddress(output.address) && validValue(output.value), 'Invalid output address or amount');
   }
 }
 
@@ -126,20 +126,20 @@ function stagePayment(tx, utxos, spent, created) {
   let available = 0;
   for (const input of tx.inputs) {
     const coin = utxos.get(input);
-    check(coin && !spent.has(input), '输入不存在或已花费');
-    check(coin.address === owner, '输入不属于签名者');
+    check(coin && !spent.has(input), 'Input is missing or already spent');
+    check(coin.address === owner, 'Input does not belong to the signer');
     spent.add(input);
     available += coin.value;
-    check(validValue(available), '输入金额超限');
+    check(validValue(available), 'Total input value exceeds the limit');
   }
   const id = txid(tx);
   for (const [i, output] of tx.outputs.entries()) {
     available -= output.value;
-    check(available >= 0, '输出超过输入');
+    check(available >= 0, 'Outputs exceed inputs');
     created.set(id + ':' + i, output);
   }
-  check(available === 0, '输入输出金额不相等');
-  check(verifyBytes(tx.publicKey, signingBytes(tx), tx.signature), '交易签名无效');
+  check(available === 0, 'Input and output totals do not match');
+  check(verifyBytes(tx.publicKey, signingBytes(tx), tx.signature), 'Invalid transaction signature');
 }
 
 // UTXOs created in a block are spendable starting in the next block. Validate
@@ -147,21 +147,21 @@ function stagePayment(tx, utxos, spent, created) {
 function applyBlock(block, blocks, height, utxos) {
   const parent = blocks[height - 1];
   fields(block, height >= ACTIVATION_HEIGHT ? TIMED_FIELDS : LEGACY_FIELDS);
-  check(block.height === parent.height + 1 && block.previous === parent.hash, '区块链接错误');
+  check(block.height === parent.height + 1 && block.previous === parent.hash, 'Invalid block link');
   const bits = nextBits(blocks, height);
   if (height >= ACTIVATION_HEIGHT) {
     validateTimestamp(block.timestamp, parent);
-    check(block.bits === bits, '区块难度错误');
+    check(block.bits === bits, 'Invalid block difficulty');
   }
-  check(validAddress(block.miner) && block.reward === subsidy(block.height), '矿工地址或奖励错误');
+  check(validAddress(block.miner) && block.reward === subsidy(block.height), 'Invalid miner address or reward');
   check(Number.isSafeInteger(block.nonce) && block.nonce >= 0 &&
-    typeof block.hash === 'string' && HASH.test(block.hash), '区块头格式错误');
+    typeof block.hash === 'string' && HASH.test(block.hash), 'Invalid block header format');
   list(block.transactions, 0, MAX_ITEMS);
-  check(blockBytes(block) <= MAX_BLOCK_BYTES, '区块过大');
+  check(blockBytes(block) <= MAX_BLOCK_BYTES, 'Block too large');
   for (const tx of block.transactions) validateShape(tx);
-  check(block.commitment === commitment(block.transactions), '交易承诺不匹配');
+  check(block.commitment === commitment(block.transactions), 'Transaction commitment mismatch');
   check(meetsTarget(block.hash, bits) &&
-    block.hash === blockHash(header(block), block.nonce), '工作量证明错误');
+    block.hash === blockHash(header(block), block.nonce), 'Invalid proof of work');
 
   const spent = new Set();
   const created = new Map();
@@ -175,12 +175,12 @@ function applyBlock(block, blocks, height, utxos) {
 }
 
 function replay(blocks) {
-  check(Array.isArray(blocks) && blocks.length > 0, '缺少创世区块');
+  check(Array.isArray(blocks) && blocks.length > 0, 'Missing genesis block');
   const [first] = blocks;
   fields(first, Object.keys(GENESIS));
   for (const key of Object.keys(GENESIS)) {
     if (key === 'transactions') list(first[key], 0, 0);
-    else check(first[key] === GENESIS[key], '创世区块不匹配');
+    else check(first[key] === GENESIS[key], 'Unexpected genesis block');
   }
   const utxos = new Map();
   for (let i = 1; i < blocks.length; ++i) applyBlock(blocks[i], blocks, i, utxos);
@@ -221,7 +221,7 @@ export class Chain {
   }
 
   balance(address, reserved = new Set()) {
-    check(validAddress(address), '地址格式错误');
+    check(validAddress(address), 'Invalid address format');
     let sum = 0;
     for (const [id, coin] of this.#utxos) {
       if (coin.address === address && !reserved.has(id)) sum += coin.value;
@@ -236,7 +236,7 @@ export class Chain {
   }
 
   payment(wallet, to, value, reserved = new Set()) {
-    check(validAddress(to) && validValue(value), '收款地址或金额错误');
+    check(validAddress(to) && validValue(value), 'Invalid recipient address or amount');
     const owner = addressOf(wallet.publicKey);
     const inputs = [];
     let sum = 0;
@@ -246,8 +246,8 @@ export class Chain {
       sum += coin.value;
       if (sum >= value) break;
     }
-    check(sum >= value, '余额不足，请先挖矿或同步节点');
-    check(inputs.length <= MAX_ITEMS, '所需输入过多，请减小金额');
+    check(sum >= value, 'Insufficient funds. Mine a block or sync the node first.');
+    check(inputs.length <= MAX_ITEMS, 'Too many inputs required. Try a smaller amount.');
     const outputs = [{ address: to, value }];
     if (sum > value) outputs.push({ address: owner, value: sum - value });
     const tx = { publicKey: wallet.publicKey, inputs, outputs };
@@ -255,7 +255,7 @@ export class Chain {
   }
 
   mine(miner, transactions = [], timestamp = undefined) {
-    check(validAddress(miner), '矿工地址错误');
+    check(validAddress(miner), 'Invalid miner address');
     list(transactions, 0, MAX_ITEMS);
     for (const tx of transactions) validateShape(tx);
     const block = {
@@ -285,10 +285,10 @@ export class Chain {
 
   verify() {
     const rebuilt = replay(this.#blocks);
-    check(rebuilt.size === this.#utxos.size, '账本索引不一致');
+    check(rebuilt.size === this.#utxos.size, 'Ledger index mismatch');
     for (const [key, coin] of rebuilt) {
       const local = this.#utxos.get(key);
-      check(local?.address === coin.address && local.value === coin.value, '账本索引不一致');
+      check(local?.address === coin.address && local.value === coin.value, 'Ledger index mismatch');
     }
     return true;
   }
@@ -298,7 +298,7 @@ export class Chain {
   sync(blocks) {
     const candidate = Chain.fromSnapshot(blocks);
     check(candidate.work > this.work, this.height < ACTIVATION_HEIGHT
-      ? '对方节点没有更长的链' : '对方链的累计工作量没有超过本地链');
+      ? 'The peer does not have a longer chain' : 'The peer chain has no more cumulative work than the local chain');
     this.#blocks = candidate.#blocks;
     this.#utxos = candidate.#utxos;
   }

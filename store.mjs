@@ -8,11 +8,11 @@ export const MAX_LEDGER_BYTES = 16 * 1024 * 1024;
 const { O_RDONLY, O_NONBLOCK, O_NOFOLLOW, O_DIRECTORY } = fs.constants;
 
 function checkSize(size) {
-  if (size > MAX_LEDGER_BYTES) throw new Error('账本文件不能超过 16 MiB');
+  if (size > MAX_LEDGER_BYTES) throw new Error('Ledger file must not exceed 16 MiB');
 }
 
 function checkFile(stat) {
-  if (!stat.isFile()) throw new Error('路径必须指向普通文件');
+  if (!stat.isFile()) throw new Error('Path must point to a regular file');
 }
 
 // Bound reads even if the file grows after fstat. O_NONBLOCK avoids hanging on
@@ -23,10 +23,10 @@ export function readJsonFile(path, limit) {
     const stat = fs.fstatSync(fd);
     checkFile(stat);
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_LEDGER_BYTES) {
-      throw new Error('文件大小限制错误');
+      throw new Error('Invalid file size limit');
     }
     checkSize(stat.size);
-    if (stat.size > limit) throw new Error('文件过大');
+    if (stat.size > limit) throw new Error('File too large');
     const bytes = Buffer.alloc(stat.size + 1);
     let used = 0;
     while (used < bytes.length) {
@@ -34,7 +34,7 @@ export function readJsonFile(path, limit) {
       if (!n) break;
       used += n;
     }
-    if (used !== stat.size) throw new Error('读取期间文件大小改变');
+    if (used !== stat.size) throw new Error('File size changed during the read');
     return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, used)));
   } finally {
     fs.closeSync(fd);
@@ -65,7 +65,7 @@ function replaceFile(path, tmp, json) {
 // One writer per destination. Only public blocks are serialized, never wallet
 // material or derived UTXO indexes. The parent directory must already exist.
 export function saveChain(path, chain) {
-  if (!(chain instanceof Chain) || !chain.verify()) throw new Error('账本验证失败');
+  if (!(chain instanceof Chain) || !chain.verify()) throw new Error('Ledger verification failed');
   savePublicJson(path, chain.snapshot());
 }
 

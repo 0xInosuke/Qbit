@@ -67,10 +67,10 @@ test('link loader rejects wrong SAN, mismatched private key and loose file permi
   assert.throws(() => loadLink(a), /600/);
   chmodSync(key, 0o600);
   writeFileSync(join(a, 'link.json'), JSON.stringify({ host, remote: '192.168.1.2' }));
-  assert.throws(() => loadLink(a), /证书/);
+  assert.throws(() => loadLink(a), /certificate/);
   writeFileSync(join(a, 'link.json'), JSON.stringify({ host, remote }));
   copyFileSync(join(b, 'self.key'), key);
-  assert.throws(() => loadLink(a), /密钥/);
+  assert.throws(() => loadLink(a), /key/);
 });
 
 test('inbound application requests require authorized TLS, the exact pinned peer and both IPs', t => {

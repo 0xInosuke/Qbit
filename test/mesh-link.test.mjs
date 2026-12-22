@@ -32,9 +32,9 @@ test('mesh clients select one fixed peer and one pinned leaf per request', t => 
   assert.ok(Object.isFrozen(link.remotes));
   assert.throws(() => link.remotes.reverse(), TypeError);
   const capture = t.mock.method(https, 'get', options => options);
-  assert.throws(() => link.get({ port:4718, path:'/blocks' }), /多个对端/);
+  assert.throws(() => link.get({ port:4718, path:'/blocks' }), /multiple peers/);
   for (const ip of [host, '10.17.17.4', 'localhost', null, [b]]) {
-    assert.throws(() => link.forPeer(ip), /预设/);
+    assert.throws(() => link.forPeer(ip), /configured/);
   }
   for (const [ip, address, other] of [[b,bDir,cDir],[c,cDir,bDir]]) {
     const peer = link.forPeer(ip);
@@ -97,10 +97,10 @@ test('mesh loader rejects duplicate, self, public, excessive or ambiguous peer l
     assert.throws(() => loadLink(aDir), /RFC 1918/);
   }
   writeFileSync(path, JSON.stringify({host,peers:[c,b]}));
-  assert.throws(() => loadLink(aDir), /证书/);
+  assert.throws(() => loadLink(aDir), /certificate/);
   writeFileSync(path, JSON.stringify({host,peers:[b,c]}));
   copyFileSync(join(aDir, 'peer-0.crt'), join(aDir, 'peer-1.crt'));
-  assert.throws(() => loadLink(aDir), /证书/);
+  assert.throws(() => loadLink(aDir), /certificate/);
 });
 
 test('mesh loader requires independent endpoint keys even across certificates with distinct IPs', t => {
@@ -109,7 +109,7 @@ test('mesh loader requires independent endpoint keys even across certificates wi
     execFileSync('openssl', ['req','-new','-x509','-days','1','-subj','/CN=Qbit test C',
       '-addext','subjectAltName=IP:' + c, '-addext','basicConstraints=critical,CA:FALSE',
       '-key', join(dir, 'self.key'), '-out', join(aDir,'peer-1.crt')], { timeout:10000 });
-    assert.throws(() => loadLink(aDir), /独立的密钥/);
+    assert.throws(() => loadLink(aDir), /distinct key/);
   }
 });
 

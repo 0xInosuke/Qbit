@@ -30,7 +30,7 @@ export function nextBits(blocks, height = blocks.length) {
 export function validateTimestamp(timestamp, parent, now = Math.floor(Date.now() / 1000)) {
   if (!Number.isSafeInteger(timestamp) || timestamp <= (parent.timestamp ?? 0) ||
       timestamp > now + FUTURE_DRIFT) {
-    throw new Error('区块时间戳必须按秒递增，最多领先本地时间 120 秒');
+    throw new Error('Block timestamps must increase by at least one second and cannot be more than 120 seconds ahead of local time');
   }
 }
 

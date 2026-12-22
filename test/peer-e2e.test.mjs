@@ -189,7 +189,7 @@ test('peer transfer rejects redirects, oversized responses, and non-port targets
   });
   await assert.rejects(fetchChain(huge), /16 MiB/);
   for (const input of ['localhost', '0', '70000', '1/path']) {
-    await assert.rejects(fetchChain(input), /端口/);
+    await assert.rejects(fetchChain(input), /port/);
   }
 });
 
@@ -205,7 +205,7 @@ test('writer lock and tip check prevent an out-of-date writer replacing the ledg
   assert.equal(await readFile(a + '.lock', 'utf8'), 'occupied');
   await rm(a + '.lock');
   persist(a, chain, old);
-  assert.throws(() => persist(a, new Chain(), old), /其他进程/);
+  assert.throws(() => persist(a, new Chain(), old), /Another process/);
   assert.equal(loadChain(a).tip, chain.tip);
 });
 

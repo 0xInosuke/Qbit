@@ -52,10 +52,10 @@ test('distinct pinned hosts may share a port, but ambiguous and unconfigured tar
     'https://10.31.0.2:4718', '10.31.0.2:4718/path','localhost:4718']) {
     assert.throws(() => resolveSources([good[0],bad], link, 0));
   }
-  assert.throws(() => resolveSources([good[0],good[0]], link, 0), /重复/);
+  assert.throws(() => resolveSources([good[0],good[0]], link, 0), /Duplicate/);
   assert.throws(() => resolveSources(good, null, 0), /link/);
-  assert.throws(() => resolveSources(['123'], null, 123), /本节点/);
-  assert.throws(() => resolveSources(['1','2','3','4','5'], null, 0), /最多/);
+  assert.throws(() => resolveSources(['123'], null, 123), /this node/);
+  assert.throws(() => resolveSources(['1','2','3','4','5'], null, 0), /at most/);
   assert.equal(resolveSources(['4720'], null, 4718)[0].endpoint,'127.0.0.1:4720');
 });
 
@@ -65,7 +65,7 @@ test('single-peer links preserve bare-port syntax without duplicate aliases', t 
   const link = loadLink(join(dir,'B'));
   const explicit = hosts[0]+':4718';
   assert.equal(resolveSources(['4718'],link,4718)[0].endpoint, explicit);
-  assert.throws(() => resolveSources(['4718',explicit],link,4718),/重复/);
+  assert.throws(() => resolveSources(['4718',explicit],link,4718),/Duplicate/);
 });
 
 // Controlled responses without external connections. Delay individual replies

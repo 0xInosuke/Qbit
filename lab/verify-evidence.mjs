@@ -17,7 +17,7 @@ function check(mode) {
   assert.equal(data.result, 'pass');
   assert.equal(data.relay, mode === 'relay');
   assert.equal(data.retarget_with_synthetic_timestamps, mode === 'retarget');
-  assert.deepEqual(data.source_sha256, hashes, '受测文件与本地代码摘要不同');
+  assert.deepEqual(data.source_sha256, hashes, 'Local file hashes differ from those recorded during testing');
   const stages = data.events;
   const select = (id, event, i = 0) => {
     const item = stages.filter(s => s.id === id && s.event === event)[i];
@@ -78,7 +78,7 @@ function check(mode) {
     assert.deepEqual([end.height, end.work], adjusted ? [11,'49152'] : [4,'16384']);
     assert.deepEqual(end.balances, adjusted ? ['43','507','0'] : ['43','157','0']);
   }
-  console.log(mode, '记录一致，最终高度', end.height, '余额', end.balances.join(' / '), 'Q');
+  console.log(mode, 'records match. Final height', end.height, 'balances', end.balances.join(' / '), 'Q');
 }
 // Use a fixed allowlist rather than reading arbitrary paths in a report.
 const meshFiles = [...files.slice(0,-1), 'lab/mesh-guest.mjs', 'lab/guest-init.sh',
@@ -147,7 +147,7 @@ function checkMesh() {
       assert.deepEqual(e.remoteTips,expectedTips);
     }
   }
-  console.log('mesh 三节点记录一致，最终高度',mined.height,'余额',mined.balances.join(' / '),'Q');
+  console.log('mesh records match across all three nodes. Final height',mined.height,'balances',mined.balances.join(' / '),'Q');
 }
 checkMesh();
 for (const mode of ['relay', 'basic', 'retarget']) check(mode);
@@ -157,4 +157,4 @@ assert.ok(count > 0);
 for (const [key, expected] of Object.entries({tests:count, pass:count, fail:0, skipped:0, cancelled:0, todo:0})) {
   assert.ok(log.split('\n').includes('ℹ ' + key + ' ' + expected));
 }
-console.log('已核对', new Set([...files,...meshFiles]).size, '个受测文件、4 轮演练和', count, '项测试的历史记录。');
+console.log('Checked', new Set([...files,...meshFiles]).size, 'source files, 4 VM runs and', count, 'archived test results.');

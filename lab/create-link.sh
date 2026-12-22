@@ -3,7 +3,7 @@
 set -eu
 umask 077
 if [ "$#" -ne 3 ]; then
-  echo '用法: lab/create-link.sh <新目录> <A 的私网 IPv4> <B 的私网 IPv4>' >&2
+  echo 'Usage: lab/create-link.sh <new-directory> <private-IPv4-A> <private-IPv4-B>' >&2
   exit 2
 fi
 
@@ -20,7 +20,7 @@ private_ip() {
 }
 
 if ! private_ip "$2" || ! private_ip "$3" || [ "$2" = "$3" ]; then
-  echo '请提供两个不同的 RFC 1918 私网 IPv4 地址。' >&2
+  echo 'Provide two distinct RFC 1918 private IPv4 addresses.' >&2
   exit 2
 fi
 

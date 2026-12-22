@@ -16,7 +16,7 @@ export class Mempool {
 
   constructor({ maxCount = MAX_POOL_ENTRIES, maxBytes = 4_000_000 } = {}) {
     if (![maxCount, maxBytes].every(n => Number.isSafeInteger(n) && n > 0)) {
-      throw new RangeError('交易池容量必须为正整数');
+      throw new RangeError('Mempool limits must be positive integers');
     }
     this.#maxCount = maxCount;
     this.#maxBytes = maxBytes;
@@ -26,18 +26,18 @@ export class Mempool {
   get bytes() { return this.#bytes; }
 
   add(chain, tx) {
-    if (!tx || Object.getPrototypeOf(tx) !== Object.prototype) throw new Error('交易格式错误');
-    if (this.size >= this.#maxCount) throw new Error('交易池数量已满');
+    if (!tx || Object.getPrototypeOf(tx) !== Object.prototype) throw new Error('Invalid transaction format');
+    if (this.size >= this.#maxCount) throw new Error('Mempool is full (transaction limit)');
 
     const payment = structuredClone(tx);
     const bytes = Buffer.byteLength(JSON.stringify(payment));
-    if (bytes + 2 > MAX_BATCH_BYTES) throw new Error('单笔交易过大');
-    if (this.#bytes + bytes > this.#maxBytes) throw new Error('交易池字节容量已满');
+    if (bytes + 2 > MAX_BATCH_BYTES) throw new Error('Transaction too large');
+    if (this.#bytes + bytes > this.#maxBytes) throw new Error('Mempool is full (byte limit)');
     chain.validatePayment(payment);
     const id = txid(payment);
-    if (this.#entries.has(id)) throw new Error('交易已在交易池中');
+    if (this.#entries.has(id)) throw new Error('Transaction is already in the mempool');
     if (payment.inputs.some(input => this.#reserved.has(input))) {
-      throw new Error('输入与交易池中的其他交易冲突');
+      throw new Error('Input conflicts with another transaction in the mempool');
     }
 
     this.#entries.set(id, { payment, bytes });
@@ -81,7 +81,7 @@ export class Mempool {
     // Reject an oversized envelope before changing any local reservations.
     if (!Array.isArray(entries) || entries.length > MAX_POOL_ENTRIES ||
         Buffer.byteLength(JSON.stringify(entries)) > MAX_POOL_WIRE_BYTES) {
-      throw new Error('交易池数据格式或容量错误');
+      throw new Error('Invalid mempool format or size');
     }
     const result = { added: 0, removed: 0, skipped: 0 };
     this.#importPayments(chain, entries, result);

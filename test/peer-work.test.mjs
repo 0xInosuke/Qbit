@@ -25,7 +25,7 @@ async function pullOnce(file, port, args = [], rejectStartup = false) {
     const [line] = await Promise.race([once(output, 'line'), closed.then(() => [null])]);
     if (rejectStartup) {
       assert.equal(line, null);
-      assert.match(stderr, /节点启动失败/);
+      assert.match(stderr, /Node startup failed/);
       return;
     }
     assert.ok(line, 'peer exited before startup: ' + stderr);

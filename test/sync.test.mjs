@@ -23,7 +23,7 @@ test('locators sample recent ancestors then exponential gaps, always ending at g
   assert.deepEqual(buildDelta(chain, makeLocator(tall)), { base: genesis, tip: genesis, blocks: [] });
   for (const bad of [null, '', [], unknown, 'x,' + genesis, genesis + ',' + genesis,
     unknown.toUpperCase() + ',' + genesis, ',' + genesis, genesis + ',', 'a'.repeat(2080)]) {
-    assert.throws(() => buildDelta(chain, bad), /定位串/);
+    assert.throws(() => buildDelta(chain, bad), /locator/);
   }
 });
 
@@ -58,8 +58,8 @@ test('same-tip reply is empty and never clones or replays the local history', t 
   const delta = buildDelta(a, makeLocator(b));
   assert.deepEqual(delta, { base: b.tip, tip: b.tip, blocks: [] });
   assert.equal(applyDelta(b, delta), b);
-  assert.throws(() => applyDelta(b, { ...delta, tip: unknown }), /末块/);
-  assert.throws(() => applyDelta(b, { base: unknown, tip: unknown, blocks: [] }), /起点/);
+  assert.throws(() => applyDelta(b, { ...delta, tip: unknown }), /tip/);
+  assert.throws(() => applyDelta(b, { base: unknown, tip: unknown, blocks: [] }), /starting point/);
 });
 
 test('a sparse locator selects the newest advertised ancestor when the fork point is omitted', async () => {
@@ -78,7 +78,7 @@ test('a sparse locator selects the newest advertised ancestor when the fork poin
   assert.ok(candidate.work < local.work);
   assert.deepEqual(local.snapshot(), old);
   const unrequested = { ...delta, base: old[7].hash, blocks: delta.blocks.slice(1) };
-  await assert.rejects(fetchDelta(local, async () => unrequested), /起点/);
+  await assert.rejects(fetchDelta(local, async () => unrequested), /starting point/);
   const behind = buildDelta(new Chain(), locator);
   assert.equal(applyDelta(local, behind).height, 0);
   assert.deepEqual(local.snapshot(), old);
@@ -90,8 +90,8 @@ test('invalid anchors, claims, links and signed payments cannot change the local
   const good = buildDelta(start(), makeLocator(local));
   const bad = structuredClone(good);
   bad.blocks[0].transactions[0].outputs[0].value++;
-  assert.throws(() => applyDelta(local, bad), /承诺/);
-  assert.throws(() => applyDelta(local, { ...good, base: genesis }), /链接/);
+  assert.throws(() => applyDelta(local, bad), /commitment/);
+  assert.throws(() => applyDelta(local, { ...good, base: genesis }), /link/);
   for (const delta of [null, [], {}, { ...good, extra: true }, { ...good, blocks: null },
     { ...good, base: 'x' }, { ...good, base: unknown }, { ...good, tip: unknown },
     { ...good, blocks: [] }, { ...good, blocks: [null] }]) {
@@ -110,7 +110,7 @@ test('response and reassembled ledger each have a 16 MiB ceiling', async () => {
   assert.throws(() => applyDelta(local, delta), /16 MiB/);
   delta.blocks[0].data += 'x';
   assert.throws(() => applyDelta(local, delta), /16 MiB/);
-  assert.throws(() => applyDelta(local, { ...delta, blocks: Array(65537) }), /列表/);
+  assert.throws(() => applyDelta(local, { ...delta, blocks: Array(65537) }), /list/);
   await assert.rejects(fetchDelta(local, async path => {
     if (path !== '/blocks') throw Object.assign(new Error('old peer'), { statusCode: 404 });
     return [GENESIS, ...delta.blocks];
@@ -129,7 +129,7 @@ test('only a missing sync route permits the fully validated legacy fallback', as
   const result = await fetchDelta(local, fallback(example));
   assert.deepEqual(calls, ['/sync?have=' + genesis, '/blocks']);
   assert.deepEqual(result.snapshot(), example);
-  await assert.rejects(fetchDelta(local, fallback([{ ...GENESIS, reward: 1 }])), /创世/);
+  await assert.rejects(fetchDelta(local, fallback([{ ...GENESIS, reward: 1 }])), /genesis/);
   for (const response of [() => example, () => ({ base: genesis, tip: unknown, blocks: [] }),
     () => { throw Object.assign(new Error('busy'), { statusCode: 503 }); },
     () => { throw new Error('timeout'); }]) {

@@ -8,7 +8,7 @@ export function createMesh(directory, hosts) {
   if (typeof directory !== 'string' || !directory || !Array.isArray(hosts) ||
       hosts.length < 2 || hosts.length > 5 || !hosts.every(privateIP) ||
       new Set(hosts).size !== hosts.length) {
-    throw new Error('用法：node lab/create-mesh.mjs <新目录> <2 至 5 个不同的 RFC 1918 私网 IPv4 地址>');
+    throw new Error('Usage: node lab/create-mesh.mjs <new-directory> <2 to 5 distinct RFC 1918 private IPv4 addresses>');
   }
   const root = resolve(directory);
   const nodes = hosts.map((host, i) => {
@@ -50,7 +50,7 @@ if (import.meta.main) {
   try {
     createMesh(process.argv[2], process.argv.slice(3));
   } catch (error) {
-    console.error('未生成私网配置。', error.message);
+    console.error('Could not create the private network configuration.', error.message);
     process.exitCode = 1;
   }
 }
