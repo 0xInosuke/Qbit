@@ -1,0 +1,183 @@
+// v0.8 receiver. Preserve the original wire format and validation path.
+import { parseArgs } from 'node:util';
+import { setTimeout as delay } from 'node:timers/promises';
+import { loadLink } from '../link.mjs';
+import { relayRpc } from './relay-cli.mjs';
+import { listenTransport, requestBlocks, StaleLocatorError } from './relay-transport.mjs';
+import { GENESIS, applyBatch, blockBatch, locatorFor, verifyLab } from './private-relay.mjs';
+
+// Give the first peer a head start. A slow peer must not hold up all others.
+// Imports are serialized, including when the timer triggers overlapping reads.
+export function recoveryPuller({rpc,hosts,fetchPage,graceMs=15_000}) {
+  if (!Array.isArray(hosts) || hosts.length < 1 || hosts.length > 4 ||
+      new Set(hosts).size !== hosts.length || !Number.isInteger(graceMs) || graceMs < 1 || graceMs > 30_000) {
+    throw new Error('Invalid recovery configuration');
+  }
+  const checkpoints = new Map();
+  let inFlight, preferred = hosts[0];
+  async function round() {
+    let queue = Promise.resolve();
+    const rows = new Map();
+    const waiting = new Set();
+    let base = await locatorFor(rpc);
+
+    // A second import can join while the first refreshes the locator.
+    async function drainImports() {
+      let tail;
+      do {
+        tail = queue;
+        await tail;
+      } while (tail !== queue);
+    }
+
+    function locatorForHost(host) {
+      const checkpoint = checkpoints.get(host);
+      // Always offer our current tip before an older checkpoint. Keep the
+      // latter for paging over a fork before it has accumulated more work.
+      const locator = base.slice();
+      if (checkpoint && !locator.includes(checkpoint)) locator.splice(base.length > 1 ? 1 : 0,0,checkpoint);
+      return locator;
+    }
+
+    async function fetch(row) {
+      const controller = new AbortController();
+      const locator = locatorForHost(row.host);
+      waiting.add(controller);
+      try {
+        return {locator, page:await fetchPage(row.host, locator, controller.signal)};
+      } catch (error) {
+        if (!controller.signal.aborted || !(error instanceof StaleLocatorError)) throw error;
+      } finally {
+        waiting.delete(controller);
+      }
+
+      // Revisit the same peer once. Its branch may extend beyond the
+      // alternate's tip. A busy chain cannot keep restarting this request.
+      await drainImports();
+      row.refreshed = true;
+      const latest = locatorForHost(row.host);
+      return {locator:latest, page:await fetchPage(row.host, latest)};
+    }
+
+    async function read(host) {
+      const row = {host,ok:false,received:0,accepted:0,staged:0,duplicate:0,bytes:0};
+      rows.set(host,row);
+      try {
+        const {locator, page:{data,bytes}} = await fetch(row);
+        row.bytes = bytes;
+        if (Array.isArray(data?.blocks)) row.received = data.blocks.length;
+        const work = queue.then(async ()=>{
+          let result;
+          // A valid prefix survives a rejected tail. Advertise that progress too.
+          try { result = await applyBatch(rpc,locator,data,row); }
+          finally {
+            if (row.accepted) {
+              const previous = base[0];
+              base = await locatorFor(rpc);
+              if (base[0] !== previous) {
+                for (const controller of waiting) controller.abort();
+              }
+            }
+          }
+          const next = result.cursor ?? data.tip;
+          if (next !== GENESIS) checkpoints.set(host,next);
+          else checkpoints.delete(host);
+          row.ok = true;
+        });
+        queue = work.catch(()=>{});
+        await work;
+      } catch {
+        if (row.bytes) checkpoints.delete(host);
+        row.error = row.bytes ? 'block validation failed' : 'peer unavailable';
+      }
+    }
+    const order = [preferred,...hosts.filter(h=>h !== preferred)];
+    const pending = [];
+    for (const [index,host] of order.entries()) {
+      if (index > 0) await drainImports();
+      const task = read(host);
+      pending.push(task);
+      if (index+1 === order.length) break;
+      let timer;
+      try {
+        await Promise.race([task,new Promise(resolve=>{ timer=setTimeout(resolve,graceMs); })]);
+      } finally { clearTimeout(timer); }
+    }
+    await Promise.all(pending);
+    const sources = hosts.map(host=>rows.get(host));
+    const healthy = order.filter(h=>rows.get(h).ok);
+    preferred = healthy.find(h=>rows.get(h).accepted > 0) ?? healthy[0] ?? hosts[0];
+    const sum = key => sources.reduce((n,row)=>n+row[key],0);
+    return {sources,accepted:sum('accepted'),staged:sum('staged'),received:sum('received'),
+      duplicate:sum('duplicate'),bytes:sum('bytes')};
+  }
+  return () => inFlight ??= round().finally(()=>{ inFlight=undefined; });
+}
+
+export async function startRecoveryRelay({rpc,link,port=4719}) {
+  await verifyLab(rpc);
+  const run = recoveryPuller({
+    rpc, hosts:link.remotes,
+    fetchPage:(host, locator, signal) => requestBlocks(link, host, port, locator, signal),
+  });
+  const stop = await listenTransport({link,port,serve:locator=>blockBatch(rpc,locator)});
+  let pending, closed=false;
+  return {
+    pull() {
+      if (closed) throw new Error('Relay closed');
+      return pending=run();
+    },
+    async close() {
+      closed=true;
+      await Promise.allSettled([pending,stop()]);
+    },
+  };
+}
+
+// Only retry after a successful initial identity check. A daemon restart
+// rotates its RPC cookie, so rebuild and revalidate the client before serving.
+export async function follow({open,interval,signal,report}) {
+  let current = await open();
+  try {
+    while (!signal.aborted) {
+      try {
+        current ??= await open();
+        const stats = await current.relay.pull();
+        const {blocks,bestblockhash} = await current.rpc('getblockchaininfo');
+        report({height:blocks,tip:bestblockhash,...stats});
+      } catch {
+        await current?.relay.close();
+        current = undefined;
+        report({status:'waiting for local lab'});
+      }
+      try { await delay(interval,null,{signal}); }
+      catch (error) { if (!signal.aborted) throw error; }
+    }
+  } finally { await current?.relay.close(); }
+}
+
+if (import.meta.main) {
+  try {
+    const {values:v} = parseArgs({options:{
+      datadir:{type:'string'},link:{type:'string'},rpcport:{type:'string',default:'18443'},
+      port:{type:'string',default:'4719'},interval:{type:'string',default:'10'},
+      help:{type:'boolean',short:'h'},
+    }});
+    if (v.help) console.log('node core/recovery-relay.mjs --datadir DIR --link DIR [--rpcport 18443] [--port 4719] [--interval 10]');
+    else {
+      for (const n of [v.rpcport,v.port,v.interval]) if (!/^[1-9][0-9]{0,4}$/.test(n) || +n>65535) throw new Error();
+      for (const path of [v.datadir,v.link]) if (!path || /^[\\/]{2}|[\x00-\x1f\x7f]/.test(path)) throw new Error();
+      const stop = new AbortController();
+      for (const sig of ['SIGINT','SIGTERM']) process.once(sig,()=>stop.abort());
+      const open = async ()=>{
+        const rpc = relayRpc(v.datadir,+v.rpcport);
+        return {rpc,relay:await startRecoveryRelay({rpc,link:loadLink(v.link),port:+v.port})};
+      };
+      await follow({open,interval:+v.interval*1000,signal:stop.signal,
+        report:data=>console.log(JSON.stringify({time:new Date().toISOString(),...data}))});
+    }
+  } catch {
+    console.error('Cannot start recovery relay. Check --help, private link and local lab.');
+    process.exitCode=1;
+  }
+}

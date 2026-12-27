@@ -1,0 +1,156 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 530 246" fill="none">
+  <defs>
+    <radialGradient id="falloff">
+      <stop offset=".14" stop-color="white"/>
+      <stop offset="1" stop-color="white" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="ambient">
+      <stop stop-color="#0a74ff" stop-opacity=".65"/>
+      <stop offset=".5" stop-color="#065eff" stop-opacity=".26"/>
+      <stop offset="1" stop-color="#155fff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="light">
+      <stop stop-color="#c8ffff"/>
+      <stop offset=".17" stop-color="#65eaff" stop-opacity=".86"/>
+      <stop offset=".5" stop-color="#148aff" stop-opacity=".52"/>
+      <stop offset="1" stop-color="#0075ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="plane" x2=".78" y2="1">
+      <stop stop-color="#22b9ff" stop-opacity=".8"/>
+      <stop offset=".44" stop-color="#216dff" stop-opacity=".75"/>
+      <stop offset=".8" stop-color="#388fff" stop-opacity=".9"/>
+      <stop offset="1" stop-color="#82eaff"/>
+    </linearGradient>
+    <linearGradient id="west" x2="1" y2=".28">
+      <stop stop-color="#2596ff" stop-opacity=".93"/>
+      <stop offset=".1" stop-color="#0e65f7" stop-opacity=".94"/>
+      <stop offset=".56" stop-color="#0c4adf" stop-opacity=".84"/>
+      <stop offset=".92" stop-color="#1243c9" stop-opacity=".92"/>
+      <stop offset="1" stop-color="#267fff"/>
+    </linearGradient>
+    <linearGradient id="east" x2=".93" y2=".38">
+      <stop stop-color="#0a50d4"/>
+      <stop offset=".22" stop-color="#072ea8" stop-opacity=".93"/>
+      <stop offset=".82" stop-color="#032581" stop-opacity=".81"/>
+      <stop offset="1" stop-color="#0754d3" stop-opacity=".92"/>
+    </linearGradient>
+    <linearGradient id="rim">
+      <stop stop-color="#b5ffff"/>
+      <stop offset=".27" stop-color="#4eaaff"/>
+      <stop offset=".5" stop-color="#e6ffff"/>
+      <stop offset=".75" stop-color="#66d2ff"/>
+      <stop offset="1" stop-color="#94fdff"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2=".95" y2=".55">
+      <stop stop-color="#80d6ff" stop-opacity=".15"/>
+      <stop offset=".32" stop-color="#e5ffff" stop-opacity=".27"/>
+      <stop offset=".33" stop-color="#91dfff" stop-opacity=".06"/>
+      <stop offset=".8" stop-color="#9ceaff" stop-opacity=".08"/>
+      <stop offset=".81" stop-color="#bceeff" stop-opacity=".23"/>
+      <stop offset="1" stop-color="#9aecff" stop-opacity=".08"/>
+    </linearGradient>
+    <linearGradient id="wire">
+      <stop stop-color="#008cff" stop-opacity="0"/>
+      <stop offset=".34" stop-color="#2185fd" stop-opacity=".84"/>
+      <stop offset=".61" stop-color="#77eaff"/>
+      <stop offset="1" stop-color="#2573ff" stop-opacity=".19"/>
+    </linearGradient>
+    <pattern id="grid" patternUnits="userSpaceOnUse" width="64" height="32" x="0" y="4">
+      <path d="M0 0 64 32M0 32 64 0" stroke="#478fff" stroke-width=".7"/>
+      <path d="M0 16 32 0 64 16 32 32Z" stroke="#478fff" stroke-width=".4"/>
+      <circle cx="32" cy="16" r="1.1" fill="#91d8ff"/>
+    </pattern>
+    <pattern id="lattice" patternUnits="userSpaceOnUse" width="21.3333" height="11">
+      <path d="M0 0 21.3333 11M0 11 21.3333 0" stroke="#c6faff" stroke-width=".7" opacity=".56"/>
+    </pattern>
+    <mask id="fade">
+      <ellipse cx="319" cy="120" rx="311" ry="156" fill="url(#falloff)"/>
+    </mask>
+    <g id="node">
+      <circle r="9" fill="url(#light)"/>
+      <circle r="2" fill="#bdffff"/>
+    </g>
+    <g id="port">
+      <path d="M-8 0 0-4 8 0 0 4Z" fill="#103ead" stroke="#337df4"/>
+      <use xlink:href="#node"/>
+    </g>
+    <g id="orbital" stroke-linejoin="round">
+      <ellipse cy="17" rx="58" ry="31" fill="url(#ambient)"/>
+      <path d="M-24 12 0 0 24 12 0 24Z" stroke="#37aaff" fill="#0061ff" opacity=".8"/>
+      <path d="M0-24 24-12V12L0 24-24 12V-12Z" fill="#00309f" opacity=".51"/>
+      <path d="M-24-12 0 0V24L-24 12Z" fill="url(#west)"/>
+      <path d="M24-12 0 0V24L24 12Z" fill="url(#east)"/>
+      <path d="M-24-12 0-24 24-12 0 0Z" fill="url(#plane)"/>
+      <path d="M0-24V0M-24 12 0 0 24 12" stroke="#44aaff" opacity=".38"/>
+      <path d="M0-24 24-12V12L0 24-24 12V-12Z" stroke="#339fff" stroke-width="1.3"/>
+      <path d="M-24-12 0-24 24-12 0 0ZM0 0V24" stroke="#7edbff" stroke-width="1.2"/>
+      <path d="M-24-12 0-24 24-12 0 0Z" fill="url(#glass)"/>
+      <path d="M-6-3 0 0 6-3M0 0V6" stroke="#d0ffff" stroke-width="1.1"/>
+    </g>
+    <g id="slice" stroke-linejoin="round">
+      <path d="M-64 19 0-14 64 19 0 52Z" fill="#1046d6" stroke="#2182ff" stroke-width="2"/>
+      <ellipse cx="0" cy="35" rx="90" ry="22" fill="url(#ambient)"/>
+      <path d="M-64 0 0 33V52L-64 19Z" fill="url(#west)" stroke="#39a4ff"/>
+      <path d="M64 0 0 33V52L64 19Z" fill="url(#east)" stroke="#2086ff"/>
+      <path d="M-64 0 0 33 64 0V4L0 37-64 4Z" fill="#63dfff" opacity=".37"/>
+      <path d="M-64 14 0 47 64 14" stroke="#47afff" opacity=".44" stroke-width=".75"/>
+      <path d="M-58 13-44 20M-40 22-37 23.5M-33 25.5-30 27M51 16V10M54 14.5V8.5M57 13V7" stroke="#78dcff" stroke-width="1.3" opacity=".74"/>
+      <path d="M-64 0 0-33 64 0 0 33Z" fill="url(#plane)" stroke="url(#rim)" stroke-width="1.4"/>
+      <path d="M-64 0 0-33 64 0 0 33Z" fill="url(#lattice)"/>
+      <path d="M-64 0 0-33 64 0 0 33Z" fill="url(#glass)"/>
+      <path d="M-64 0 0 33 64 0" stroke="#35e1ff" stroke-width="4" opacity=".35"/>
+      <path d="M-64 0 0 33 64 0M0 33V52" stroke="url(#rim)" stroke-width="1.4"/>
+      <path d="M-64 8V0L-54-5.2M54 5.2 64 0V8M-12 26.8 0 33 12 26.8" stroke="#d9ffff" stroke-width="1.5"/>
+      <use xlink:href="#node" y="33"/>
+    </g>
+    <g id="trace" stroke="url(#wire)" stroke-width="1.1" stroke-linejoin="round">
+      <path d="M31 148 96 115 144 139 199 111 228 126 286 97"/>
+      <path d="M97 45 152 72 209 44 268 73 289 62"/>
+      <path d="M78 190 120 169 173 195 202 181 229 195 291 164 291 128"/>
+      <path d="M254 23 293 42 350 13M344 57 385 36 438 62 530 16"/>
+      <path d="M348 110 386 91 408 102 458 77 530 113M365 119 391 132 424 115 483 145 530 121"/>
+      <path d="M334 137 394 167 458 135 488 150 530 129M300 149 348 173 348 190 408 220 506 171"/>
+      <path d="M144 139 144 157 195 182M229 195 229 210 298 245M320 167 320 194 252 228"/>
+    </g>
+  </defs>
+  <ellipse cx="325" cy="120" rx="224" ry="126" fill="url(#ambient)" opacity=".63"/>
+  <path d="M0 0H530V246H0Z" fill="url(#grid)" opacity=".45" mask="url(#fade)"/>
+  <g opacity=".62" mask="url(#fade)" stroke="#468fff" stroke-width=".8" stroke-dasharray="3 4">
+    <path d="M17 126 158 56 211 82 338 19M75 60 204 125 173 140 224 166 298 128M109 12 505 210M140 223 530 28"/>
+    <path d="M92 209 187 161 249 192 308 162M249 192V213L315 246M360 153 404 131 447 152 527 112M291 188 413 249"/>
+  </g>
+  <use xlink:href="#trace" transform="translate(0 5)" opacity=".31"/>
+  <use xlink:href="#trace"/>
+  <use xlink:href="#port" x="199" y="111"/>
+  <use xlink:href="#node" x="350" y="13" opacity=".62"/>
+  <use xlink:href="#node" x="152" y="72"/>
+  <use xlink:href="#node" x="228" y="126"/>
+  <use xlink:href="#port" x="385" y="36"/>
+  <use xlink:href="#node" x="173" y="195"/>
+  <use xlink:href="#node" x="291" y="164"/>
+  <use xlink:href="#node" x="394" y="167"/>
+  <use xlink:href="#port" x="408" y="102"/>
+  <use xlink:href="#port" x="408" y="220" opacity=".75"/>
+  <use xlink:href="#node" x="348" y="190"/>
+  <use xlink:href="#orbital" transform="translate(209 44) scale(.75)" opacity=".78"/>
+  <use xlink:href="#orbital" transform="translate(438 62) scale(1.06)" opacity=".92"/>
+  <use xlink:href="#orbital" transform="translate(144 139) scale(.65)" opacity=".62"/>
+  <use xlink:href="#orbital" transform="translate(479 146) scale(.78)" opacity=".78"/>
+  <g transform="translate(320 110)">
+    <ellipse cy="43" rx="128" ry="57" fill="url(#ambient)"/>
+    <path d="M-89 42 0-3 89 42 0 88Z" fill="#1362ef" fill-opacity=".1" stroke="#2060d0" opacity=".7"/>
+    <path d="M-78 42 0 2 78 42 0 82Z" stroke="#478eff" stroke-dasharray="3 4" opacity=".76"/>
+    <use xlink:href="#slice" y="17"/>
+    <use xlink:href="#slice" y="-10"/>
+    <use xlink:href="#slice" y="-37"/>
+    <path d="M-51-37 0-63 51-37 0-11Z" stroke="#a8ebff" stroke-width=".85" opacity=".67"/>
+    <path d="M-26-37 0-50.5 26-37 0-23.5Z" fill="#679aff" fill-opacity=".37" stroke="#acefff" stroke-width="1"/>
+    <ellipse cy="-37" rx="33" ry="17" fill="url(#light)" opacity=".82"/>
+    <path d="M-13-37 0-44 13-37 0-30Z" fill="#bcfcff" fill-opacity=".64" stroke="#eaffff"/>
+    <use xlink:href="#node" x="-64" y="-37"/>
+    <use xlink:href="#node" x="64" y="-37"/>
+    <use xlink:href="#node" x="0" y="-70"/>
+  </g>
+  <use xlink:href="#orbital" transform="translate(229 195) scale(1.05)"/>
+  <use xlink:href="#node" x="229" y="195"/>
+</svg>

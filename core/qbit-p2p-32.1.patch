@@ -1,0 +1,270 @@
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -81,6 +81,9 @@
+   uint256.cpp
+ )
+ option(QBIT_EASY_TEST_POW "Use the regtest genesis and easy PoW limit in the isolated lab" OFF)
++if(NOT QBIT_EASY_TEST_POW)
++  message(FATAL_ERROR "The loopback Qbit P2P lab requires QBIT_EASY_TEST_POW=ON")
++endif()
+ if(QBIT_EASY_TEST_POW)
+   set_property(SOURCE kernel/chainparams.cpp pow.cpp APPEND PROPERTY COMPILE_DEFINITIONS QBIT_EASY_TEST_POW)
+ endif()
+--- a/src/bitcoind.cpp
++++ b/src/bitcoind.cpp
+@@ -31,6 +31,11 @@
+ #include <util/translation.h>
+
+ #include <any>
++#include <charconv>
++#include <set>
++#include <string>
++#include <string_view>
++#include <vector>
+ #include <functional>
+ #include <optional>
+
+@@ -111,6 +116,66 @@
+
+ #endif
+
++// Only forward a fresh, fixed lab profile to Core. Config files, settings,
++// implicit binds, peer discovery, proxies and arbitrary options stay disabled.
++static std::optional<std::vector<std::string>> LoopbackProfile(int argc, char* argv[])
++{
++    if (argc == 2 && std::string_view{argv[1]} == "-version") {
++        return std::vector<std::string>{argv[0], "-version"};
++    }
++    std::vector<std::string> args{
++        argv[0], "-regtest", "-noconf", "-nosettings", "-server",
++        "-rpcbind=127.0.0.1", "-rpcallowip=127.0.0.1", "-listen=1", "-onlynet=ipv4",
++        "-networkactive=1", "-dns=0", "-dnsseed=0", "-fixedseeds=0",
++        "-listenonion=0", "-natpmp=0", "-discover=0", "-acceptnonstdtxn=0",
++    };
++    std::set<std::string> seen;
++    std::set<unsigned> ports;
++    std::string directory, cookie;
++    unsigned peers{0};
++    for (int i = 1; i < argc; ++i) {
++        const std::string arg{argv[i]};
++        const auto pos = arg.find('=');
++        const auto key = arg.substr(0, pos);
++        if (key != "-qbitpeer" && !seen.insert(key).second) return std::nullopt;
++        if (arg == "-regtest" || arg == "-noconf" || arg == "-nosettings" || arg == "-server" ||
++            arg == "-rpcbind=127.0.0.1" || arg == "-rpcallowip=127.0.0.1" || arg == "-acceptnonstdtxn=0") {
++            continue;
++        }
++        if (pos == std::string::npos) return std::nullopt;
++        const auto value = arg.substr(pos + 1);
++        if (key == "-datadir" || key == "-rpccookiefile") {
++            if (!value.starts_with('/') || value.starts_with("//") || value.size() == 1) return std::nullopt;
++            if (key == "-datadir") directory = value;
++            else cookie = value;
++            args.push_back(arg);
++        } else if (arg == "-checkblockindex=0") {
++            args.push_back(arg);
++        } else if (key == "-qbitport" || key == "-qbitpeer" || key == "-rpcport") {
++            unsigned port{0};
++            const auto end = value.data() + value.size();
++            const auto [ptr, ec] = std::from_chars(value.data(), end, port);
++            if (ec != std::errc{} || ptr != end || port == 0 || port > 65535 ||
++                value.front() == '0' || !ports.insert(port).second) return std::nullopt;
++            if (key == "-qbitport") {
++                args.push_back("-bind=127.0.0.1:" + value);
++            } else if (key == "-qbitpeer") {
++                if (++peers > 4) return std::nullopt;
++                args.push_back("-connect=127.0.0.1:" + value);
++            } else {
++                args.push_back(arg);
++            }
++        } else {
++            return std::nullopt;
++        }
++    }
++    if (!seen.contains("-regtest") || !seen.contains("-datadir") ||
++        !seen.contains("-rpcport") || !seen.contains("-qbitport")) return std::nullopt;
++    if (!cookie.empty() && cookie != directory + "/regtest/.cookie") return std::nullopt;
++    if (!peers) args.push_back("-connect=0");
++    return args;
++}
++
+ static bool ParseArgs(NodeContext& node, int argc, char* argv[])
+ {
+     ArgsManager& args{*Assert(node.args)};
+@@ -144,7 +209,7 @@
+ {
+     // Process help and version before taking care about datadir
+     if (HelpRequested(args) || args.GetBoolArg("-version", false)) {
+-        std::string strUsage = "Qbit private lab based on " CLIENT_NAME " daemon version " + FormatFullVersion();
++        std::string strUsage = "Qbit loopback P2P lab based on " CLIENT_NAME " daemon version " + FormatFullVersion();
+         if (const char* exe_name{init.exeName()}) {
+             strUsage += " ";
+             strUsage += exe_name;
+@@ -156,7 +221,7 @@
+         } else {
+             strUsage += "\n"
+                 "Qbit private validation lab. Use disposable test data only.\n"
+-                "Usage: qbitd -regtest -datadir=<dedicated directory> -networkactive=0 -listen=0 [options]\n\n";
++                "Usage: qbitd-p2p -regtest -datadir=<directory> -rpcport=<port> -qbitport=<port> [-qbitpeer=<port>]\n\n";
+             strUsage += args.GetHelpMessage();
+         }
+
+@@ -279,14 +344,21 @@
+
+     // Interpret command line arguments
+     ArgsManager& args = *Assert(node.args);
+-    if (!ParseArgs(node, argc, argv)) return EXIT_FAILURE;
++    auto profile = LoopbackProfile(argc, argv);
++    if (!profile) {
++        InitError(Untranslated("Qbit P2P requires a dedicated loopback regtest profile"));
++        return EXIT_FAILURE;
++    }
++    std::vector<char*> options;
++    for (auto& option : *profile) options.push_back(option.data());
++    if (!ParseArgs(node, static_cast<int>(options.size()), options.data())) return EXIT_FAILURE;
+     // Process early info return commands such as -help or -version
+     if (ProcessInitCommands(*init, args)) return EXIT_SUCCESS;
+
+     // Use a dedicated, isolated directory for the Qbit validation lab.
+     if (args.GetChainType() != ChainType::REGTEST || !args.IsArgSet("-datadir") ||
+-        args.GetBoolArg("-networkactive", true) || args.GetBoolArg("-listen", true)) {
+-        InitError(Untranslated("Qbit lab requires -regtest -datadir=<dedicated directory> -networkactive=0 -listen=0"));
++        !args.GetBoolArg("-networkactive", false) || !args.GetBoolArg("-listen", false)) {
++        InitError(Untranslated("Qbit P2P requires a dedicated loopback regtest profile"));
+         return EXIT_FAILURE;
+     }
+     if (args.IsArgSet("-testactivationheight") || args.IsArgSet("-vbparams") ||
+--- a/src/net.cpp
++++ b/src/net.cpp
+@@ -3133,6 +3133,13 @@
+         return false;
+     }
+
++    // Ignore learned addresses, dynamic dialing and proxy overrides.
++    // Only the explicit numerical loopback endpoints above may be dialed.
++    const auto peers = gArgs.GetArgs("-connect");
++    if (!pszDest || proxy_override || conn_type != ConnectionType::MANUAL ||
++        std::ranges::find(peers, pszDest) == peers.end() ||
++        !std::string_view{pszDest}.starts_with("127.0.0.1:")) return false;
++
+     CNode* pnode = ConnectNode(addrConnect, pszDest, fCountFailure, conn_type, use_v2transport, proxy_override);
+
+     if (!pnode)
+@@ -3467,8 +3474,6 @@
+
+ void CConnman::SetNetworkActive(bool active)
+ {
+-    // The lab cannot be switched back to live P2P using RPC.
+-    active = false;
+     LogInfo("%s: %s\n", __func__, active);
+
+     if (fNetworkActive == active) {
+--- a/src/netbase.cpp
++++ b/src/netbase.cpp
+@@ -42,7 +42,7 @@
+
+ ReachableNets g_reachable_nets;
+
+-std::vector<CNetAddr> WrappedGetAddrInfo(const std::string& name, bool allow_lookup)
++std::vector<CNetAddr> WrappedGetAddrInfo(const std::string& name, bool /*allow_lookup*/)
+ {
+     addrinfo ai_hint{};
+     // We want a TCP port, which is a streaming socket type
+@@ -51,29 +51,10 @@
+     // We don't care which address family (IPv4 or IPv6) is returned
+     ai_hint.ai_family = AF_UNSPEC;
+
+-    // If we allow lookups of hostnames, use the AI_ADDRCONFIG flag to only
+-    // return addresses whose family we have an address configured for.
+-    //
+-    // If we don't allow lookups, then use the AI_NUMERICHOST flag for
+-    // getaddrinfo to only decode numerical network addresses and suppress
+-    // hostname lookups.
+-    ai_hint.ai_flags = allow_lookup ? AI_ADDRCONFIG : AI_NUMERICHOST;
+-
++    // This build never sends DNS queries, even when requested by the caller.
++    ai_hint.ai_flags = AI_NUMERICHOST;
+     addrinfo* ai_res{nullptr};
+-    const int n_err{getaddrinfo(name.c_str(), nullptr, &ai_hint, &ai_res)};
+-    if (n_err != 0) {
+-        if ((ai_hint.ai_flags & AI_ADDRCONFIG) == AI_ADDRCONFIG) {
+-            // AI_ADDRCONFIG on some systems may exclude loopback-only addresses
+-            // If first lookup failed we perform a second lookup without AI_ADDRCONFIG
+-            ai_hint.ai_flags = (ai_hint.ai_flags & ~AI_ADDRCONFIG);
+-            const int n_err_retry{getaddrinfo(name.c_str(), nullptr, &ai_hint, &ai_res)};
+-            if (n_err_retry != 0) {
+-                return {};
+-            }
+-        } else {
+-            return {};
+-        }
+-    }
++    if (getaddrinfo(name.c_str(), nullptr, &ai_hint, &ai_res) != 0) return {};
+
+     // Traverse the linked list starting with ai_trav.
+     addrinfo* ai_trav{ai_res};
+--- a/src/rpc/net.cpp
++++ b/src/rpc/net.cpp
+@@ -1327,6 +1327,9 @@
+         {"hidden", &getrawaddrman},
+     };
+     for (const auto& c : commands) {
++        // These mutation and test RPCs have no role in a fixed local mesh.
++        if (c.name == "addnode" || c.name == "addconnection" ||
++            c.name == "addpeeraddress" || c.name == "sendmsgtopeer") continue;
+         t.appendCommand(c.name, &c);
+     }
+ }
+--- a/src/util/sock.cpp
++++ b/src/util/sock.cpp
+@@ -14,7 +14,9 @@
+ #include <util/time.h>
+
+ #include <algorithm>
++#include <cerrno>
+ #include <compare>
++#include <cstring>
+ #include <exception>
+ #include <limits>
+ #include <memory>
+@@ -55,13 +57,32 @@
+     return recv(m_socket, static_cast<char*>(buf), len, flags);
+ }
+
++// Guard both RPC and peer sockets at the OS boundary. Require exactly
++// 127.0.0.1 and refuse other loopback aliases, wildcards and IPv6.
++static bool QbitLocalSocket(const sockaddr* addr, socklen_t len)
++{
++    if (addr && len == sizeof(sockaddr_in)) {
++        sockaddr_in local{};
++        std::memcpy(&local, addr, sizeof(local));
++        if (local.sin_family == AF_INET && local.sin_addr.s_addr == htonl(INADDR_LOOPBACK)) return true;
++    }
++#ifdef WIN32
++    WSASetLastError(WSAEACCES);
++#else
++    errno = EACCES;
++#endif
++    return false;
++}
++
+ int Sock::Connect(const sockaddr* addr, socklen_t addr_len) const
+ {
++    if (!QbitLocalSocket(addr, addr_len)) return SOCKET_ERROR;
+     return connect(m_socket, addr, addr_len);
+ }
+
+ int Sock::Bind(const sockaddr* addr, socklen_t addr_len) const
+ {
++    if (!QbitLocalSocket(addr, addr_len)) return SOCKET_ERROR;
+     return bind(m_socket, addr, addr_len);
+ }
+
+@@ -84,6 +105,7 @@
+     if (socket != accept_error) {
+         try {
+             sock = std::make_unique<Sock>(socket);
++            if (!addr_len || !QbitLocalSocket(addr, *addr_len)) return {};
+         } catch (const std::exception&) {
+ #ifdef WIN32
+             closesocket(socket);

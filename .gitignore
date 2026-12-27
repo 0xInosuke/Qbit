@@ -15,3 +15,21 @@ private/
 *.key
 *.crt
 .qbit-work-test-*/
+
+# Bitcoin Core lab state, authentication cookies and SQLite wallet backups
+regtest/
+.cookie
+.cookie.tmp
+wallet.dat*
+*.dat
+*.dat-journal
+*.dat-shm
+*.dat-wal
+
+# Private local reservations and staged request backups
+qbit-requests/
+.qbit-backup-*/
+
+# Wallet backup sets include private request metadata
+*.qbitset/
+manifest.json

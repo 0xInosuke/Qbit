@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="referrer" content="no-referrer">
+  <title>Qbit Wallet</title>
+  <script src="/app.js"></script>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" class="library">
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 4v6h6M21 20v-6h-6M3 10a9 9 0 0 1 17-2M21 14a9 9 0 0 1-17 2"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12Q12-4 22 12 12 28 2 12Z"/><circle cx="12" cy="12" r="3.3"/></symbol>
+  <symbol id="i-hide" viewBox="0 0 24 24"><path d="M3 3l18 18M9 5C14 3 19 7 22 12l-3 4M5 8l-3 4q7 11 15 6"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-frozen" viewBox="0 0 24 24"><path d="M12 2v20M9 4l3 3 3-3M9 20l3-3 3 3M3 7l18 10M3 10l4-1-1-4m15 9-4 1 1 4M3 17 21 7M3 14l4 1-1 4m15-9-4-1 1-4"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></symbol>
+  <symbol id="i-unlock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0m-5 8v2"/></symbol>
+  <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M19 5 5 19M5 7v12h12"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a1 1 0 0 0 1 1h1"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6" stroke-width="2.4"/></symbol>
+</svg>
+<header>
+  <div class="wrap bar">
+    <div class="brand"><img src="/favicon.svg" width="32" height="35" alt="">Qbit <span>Wallet</span></div>
+    <span class="network">Private regtest</span>
+    <div class="controls">
+      <span id="state" role="status">Connecting</span>
+      <button id="refresh" type="button" aria-label="Refresh" title="Refresh wallet" disabled>
+        <svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg><span>Refresh</span>
+      </button>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <noscript>Enable JavaScript and reopen the wallet link from your terminal.</noscript>
+  <div class="intro">
+    <h1>Wallet overview</h1>
+    <button id="hide" type="button" aria-label="Hide amounts" title="Hide amounts" aria-pressed="false" hidden>
+      <svg class="icon" aria-hidden="true"><use href="#i-hide"/></svg><span>Hide amounts</span>
+    </button>
+  </div>
+  <p id="notice" role="status" hidden></p>
+  <p id="waiting">Connecting to the private wallet…</p>
+  <div id="view" hidden>
+    <div class="summary">
+      <section class="panel funds" aria-label="Wallet balances">
+        <div class="hero">
+          <svg class="art" aria-hidden="true" viewBox="0 0 340 178" fill="none" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="back" x1="0" x2="1" y1="0" y2=".9"><stop stop-color="#4fcfc3"/><stop offset="1" stop-color="#124165"/></linearGradient>
+              <linearGradient id="face" x1="0" x2="1" y1="0" y2=".65"><stop stop-color="#277780"/><stop offset="1" stop-color="#0b2940"/></linearGradient>
+              <linearGradient id="card" x1=".1" x2=".9" y1="0" y2=".75"><stop stop-color="#85fae0"/><stop offset="1" stop-color="#2197a7"/></linearGradient>
+              <linearGradient id="coin" x1=".9" x2=".25" y1="1" y2="0"><stop stop-color="#3bceb5"/><stop offset="1" stop-color="#c6fff1"/></linearGradient>
+              <pattern id="grid" width="72" height="40" patternUnits="userSpaceOnUse"><path d="M0 0 72 40M0 40 72 0" stroke="#40909d" stroke-width=".7" opacity=".42"/></pattern>
+              <radialGradient id="fade"><stop stop-color="white"/><stop offset="1"/></radialGradient>
+              <mask id="edges"><ellipse cx="170" cy="100" rx="172" ry="89" fill="url(#fade)"/></mask>
+            </defs>
+            <path d="M0 0h340v178H0Z" fill="url(#grid)" mask="url(#edges)"/>
+            <g stroke="#51acb3">
+              <path d="m18 70 46 26 59-33m94 66 66-37 32 18M84 140l45-25" opacity=".7"/>
+              <path d="m66 57 45-25 38 21M269 58l32-18M221 123l45 25" stroke-dasharray="3 5"/>
+            </g>
+            <g fill="#77f9dc"><circle cx="64" cy="96" r="2.5"/><circle cx="283" cy="92" r="2.5"/><circle cx="84" cy="140" r="2.5"/><circle cx="266" cy="148" r="2.5"/></g>
+            <g transform="translate(110 14) rotate(-10 70 75)">
+              <path d="M0 47Q0 37 13 35l109-17q12-2 12 11v88H0Z" fill="url(#back)" stroke="#7cecd9"/>
+              <path d="M4 48 123 28q7-1 7 7v40H4Z" fill="#0b3042"/>
+              <g transform="translate(7 21) rotate(-6 55 30)">
+                <rect width="111" height="67" rx="7" fill="url(#card)" stroke="#b0ffec"/>
+                <path d="M1 12h109v13H1Z" fill="#1b7982"/>
+              </g>
+              <g transform="translate(98 32) skewX(-7)">
+                <circle cx="4" cy="3" r="30" fill="#0c978c" stroke="#64edd4"/>
+                <circle r="30" fill="url(#coin)" stroke="#c8fff8"/>
+                <circle r="25" stroke="#229990"/>
+                <path d="M0-16 14-8 0 0-14-8Z" fill="#168378"/>
+                <path d="M-14-5-1 2v14l-13-7Z" fill="#07565e"/>
+                <path d="M1 2 14-5V9L1 16Z" fill="#0f6f70"/>
+                <path d="m8 6 8 4" stroke="#82f8d9" stroke-width="3"/>
+              </g>
+              <path d="M0 45q0 9 12 10l116 8q10 1 10 12v55q0 12-12 11L12 133q-12-1-12-13Z" fill="#0e3449" stroke="#35949f"/>
+              <path d="M0 45q0 6 12 7l116 8q10 1 10 12v55q0 12-12 11L12 130q-12-1-12-13Z" fill="url(#face)" stroke="#89f5e1" stroke-width="1.3"/>
+              <path d="m8 60 122 8v62L8 122Z" stroke="#61afba" stroke-dasharray="3 4"/>
+              <path d="m141 85-25-2a15 15 0 1 0 0 30l24 2q5 0 5-6V91q0-6-4-6Z" fill="url(#card)" stroke="#86f6df"/>
+              <circle cx="116" cy="98" r="6" fill="#0e535a" stroke="#befff4"/>
+              <path d="m22 106 16 1m6 1h6" stroke="#7ef7dc" stroke-width="3" stroke-linecap="round"/>
+            </g>
+          </svg>
+          <h2>Spendable balance</h2>
+          <div id="spendable" class="amount"></div>
+        </div>
+        <dl class="balances">
+          <div>
+            <dt><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Pending</dt>
+            <dd id="pending" class="amount"></dd>
+          </div>
+          <div>
+            <dt><svg class="icon" aria-hidden="true"><use href="#i-layers"/></svg>Immature</dt>
+            <dd id="immature" class="amount"></dd>
+          </div>
+          <div>
+            <dt><svg class="icon" aria-hidden="true"><use href="#i-frozen"/></svg>Frozen</dt>
+            <dd id="locked" class="amount"></dd>
+          </div>
+        </dl>
+      </section>
+      <section class="panel wallet">
+        <div class="heading"><h2>Wallet status</h2><span class="mode">Read only</span></div>
+        <dl>
+          <div><dt>Signing keys</dt><dd id="wallet-lock"></dd></div>
+          <div><dt>Block height</dt><dd id="height"></dd></div>
+          <div><dt>Signature</dt><dd>ML-DSA-65</dd></div>
+          <div><dt>Network</dt><dd>Private regtest</dd></div>
+        </dl>
+      </section>
+    </div>
+    <section id="receive" class="panel" aria-labelledby="receive-title" hidden>
+      <div class="heading">
+        <h2 id="receive-title">Receive</h2>
+        <span id="receive-status" role="status"></span>
+      </div>
+      <div class="destination">
+        <code id="receive-address" aria-label="Receiving address"></code>
+        <button id="copy-address" type="button" disabled>
+          <svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg><span>Copy address</span>
+        </button>
+      </div>
+      <span id="copy-result" role="status"></span>
+      <dl class="request-totals">
+        <div><dt>Expected</dt><dd id="receive-expected" class="amount"></dd></div>
+        <div><dt>Confirmed</dt><dd id="receive-confirmed" class="amount"></dd></div>
+        <div><dt>Pending</dt><dd id="receive-pending" class="amount"></dd></div>
+      </dl>
+      <p id="receive-note"></p>
+      <p class="disclaimer">This wallet recognizes the address. That alone does not verify the ability to spend.</p>
+    </section>
+    <section class="panel receipts">
+      <div class="heading">
+        <h2>Recent receipts</h2>
+        <div class="filters" role="group" aria-label="Filter recent receipts">
+          <button type="button" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" data-filter="pending" aria-pressed="false">Pending</button>
+          <button type="button" data-filter="confirmed" aria-pressed="false">Confirmed</button>
+        </div>
+      </div>
+      <p id="rollback" role="status" hidden></p>
+      <div id="activity"></div>
+      <p class="hint">Up to 50 incoming payments. Pending balance can also include change.</p>
+    </section>
+  </div>
+</main>
+<footer class="wrap">
+  <span>Qbit · Private regtest · Test coins have no value</span>
+  <span id="updated"></span>
+</footer>
+</body>
+</html>

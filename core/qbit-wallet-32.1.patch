@@ -1,0 +1,140 @@
+--- a/src/wallet/CMakeLists.txt
++++ b/src/wallet/CMakeLists.txt
+@@ -18,6 +18,7 @@
+   load.cpp
+   migrate.cpp
+   receive.cpp
++  rpc/qbit.cpp
+   rpc/addresses.cpp
+   rpc/backup.cpp
+   rpc/coins.cpp
+@@ -37,6 +38,7 @@
+ )
+ target_link_libraries(bitcoin_wallet
+   PRIVATE
++    OpenSSL::Crypto
+     core_interface
+     bitcoin_common
+     SQLite3::SQLite3
+--- a/src/wallet/export.cpp
++++ b/src/wallet/export.cpp
+@@ -72,7 +72,8 @@
+     }
+
+     // Make the wallet with the same flags as this wallet, but without private keys
+-    const uint64_t create_flags = wallet.GetWalletFlags() | WALLET_FLAG_DISABLE_PRIVATE_KEYS;
++    // The export contains public descriptors only, never the encrypted Qbit pool.
++    const uint64_t create_flags = (wallet.GetWalletFlags() & ~WALLET_FLAG_QBIT) | WALLET_FLAG_DISABLE_PRIVATE_KEYS;
+
+     // Create the temporary watchonly wallet in memory to avoid leaving files on disk
+     std::vector<bilingual_str> warnings;
+--- a/src/wallet/rpc/wallet.cpp
++++ b/src/wallet/rpc/wallet.cpp
+@@ -1125,6 +1125,9 @@
+
+ // transactions
+ RPCMethod listreceivedbyaddress();
++RPCMethod getnewqbitaddress();
++RPCMethod getqbitbalance();
++RPCMethod sendqbit();
+ RPCMethod listreceivedbylabel();
+ RPCMethod listtransactions();
+ RPCMethod listsinceblock();
+@@ -1153,6 +1156,9 @@
+         {"wallet", &getaddressinfo},
+         {"wallet", &getbalance},
+         {"wallet", &gethdkeys},
++        {"wallet", &getnewqbitaddress},
++        {"wallet", &getqbitbalance},
++        {"wallet", &sendqbit},
+         {"wallet", &getnewaddress},
+         {"wallet", &getrawchangeaddress},
+         {"wallet", &getreceivedbyaddress},
+--- a/src/wallet/walletutil.h
++++ b/src/wallet/walletutil.h
+@@ -54,6 +54,9 @@
+
+     //! Indicates that the wallet needs an external signer
+     WALLET_FLAG_EXTERNAL_SIGNER = (1ULL << 35),
++
++    //! Mandatory. Older clients must never open wallets with Qbit secrets.
++    WALLET_FLAG_QBIT = (1ULL << 36),
+ };
+
+ //! Get the path of the wallet directory.
+--- a/src/wallet/wallet.h
++++ b/src/wallet/wallet.h
+@@ -154,7 +154,8 @@
+     |   WALLET_FLAG_LAST_HARDENED_XPUB_CACHED
+     |   WALLET_FLAG_DISABLE_PRIVATE_KEYS
+     |   WALLET_FLAG_DESCRIPTORS
+-    |   WALLET_FLAG_EXTERNAL_SIGNER;
++    |   WALLET_FLAG_EXTERNAL_SIGNER
++    |   WALLET_FLAG_QBIT;
+
+ inline constexpr uint64_t MUTABLE_WALLET_FLAGS =
+         WALLET_FLAG_AVOID_REUSE;
+@@ -166,6 +167,7 @@
+     {WALLET_FLAG_LAST_HARDENED_XPUB_CACHED, "last_hardened_xpub_cached"},
+     {WALLET_FLAG_DISABLE_PRIVATE_KEYS, "disable_private_keys"},
+     {WALLET_FLAG_DESCRIPTORS, "descriptor_wallet"},
++    {WALLET_FLAG_QBIT, "qbit_keys"},
+     {WALLET_FLAG_EXTERNAL_SIGNER, "external_signer"}
+ };
+
+@@ -176,6 +178,7 @@
+     {WALLET_FLAG_TO_STRING.at(WALLET_FLAG_LAST_HARDENED_XPUB_CACHED), WALLET_FLAG_LAST_HARDENED_XPUB_CACHED},
+     {WALLET_FLAG_TO_STRING.at(WALLET_FLAG_DISABLE_PRIVATE_KEYS), WALLET_FLAG_DISABLE_PRIVATE_KEYS},
+     {WALLET_FLAG_TO_STRING.at(WALLET_FLAG_DESCRIPTORS), WALLET_FLAG_DESCRIPTORS},
++    {WALLET_FLAG_TO_STRING.at(WALLET_FLAG_QBIT), WALLET_FLAG_QBIT},
+     {WALLET_FLAG_TO_STRING.at(WALLET_FLAG_EXTERNAL_SIGNER), WALLET_FLAG_EXTERNAL_SIGNER}
+ };
+
+--- a/src/wallet/wallet.cpp
++++ b/src/wallet/wallet.cpp
+@@ -3439,6 +3439,7 @@
+ {
+     {
+         LOCK(cs_wallet);
++        if (vMasterKeyIn.size() != WALLET_CRYPTO_KEY_SIZE || !CheckQbitMaster(*this, vMasterKeyIn)) return false;
+         for (const auto& spk_man_pair : m_spk_managers) {
+             if (!spk_man_pair.second->CheckDecryptionKey(vMasterKeyIn)) {
+                 return false;
+@@ -3604,6 +3605,7 @@
+
+ bool CWallet::HaveCryptedKeys() const
+ {
++    if (IsWalletFlagSet(WALLET_FLAG_QBIT)) return true;
+     for (const auto& spkm : GetAllScriptPubKeyMans()) {
+         if (spkm->HaveCryptedKeys()) return true;
+     }
+--- a/src/wallet/walletdb.h
++++ b/src/wallet/walletdb.h
+@@ -11,6 +11,7 @@
+ #include <primitives/transaction_identifier.h>
+ #include <script/sign.h>
+ #include <wallet/db.h>
++#include <wallet/qbit_store.h>
+ #include <wallet/walletutil.h>
+
+ #include <cstdint>
+@@ -285,6 +286,7 @@
+     //! Delete records of the given types
+     bool EraseRecords(const std::unordered_set<std::string>& types);
+
++    bool WriteQbitPool(const QbitPool& pool) { return WriteIC(QBIT_POOL_KEY, pool); }
+     bool WriteWalletFlags(uint64_t flags);
+     //! Begin a new transaction
+     bool TxnBegin();
+--- a/src/wallet/walletdb.cpp
++++ b/src/wallet/walletdb.cpp
+@@ -1174,6 +1174,9 @@
+         // Load decryption keys
+         result = std::max(LoadDecryptionKeys(pwallet, *m_batch), result);
+
++        // Qbit descriptors are public. Missing encrypted keys must fail closed.
++        if (!CheckQbitPool(*pwallet, *m_batch)) return DBErrors::CORRUPT;
++
+         // Load tx records
+         result = std::max(LoadTxRecords(pwallet, *m_batch, any_unordered), result);
+     } catch (std::runtime_error& e) {

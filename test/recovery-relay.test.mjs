@@ -1,0 +1,541 @@
+// Model header linkage, block storage and relay scheduling. The independent
+// native lab runs exercise proof of work and consensus on mined blocks.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { setImmediate as nextTurn } from 'node:timers/promises';
+import { GENESIS, MAX_BLOCKS } from '../core/private-relay.mjs';
+import { recoveryPuller, follow } from '../core/recovery-relay.mjs';
+import { StaleLocatorError } from '../core/relay-transport.mjs';
+
+const A = '10.20.0.1', B = '10.20.0.2', C = '10.20.0.3';
+const sha = b => createHash('sha256').update(b).digest();
+const idOf = b => sha(sha(b.subarray(0,80))).reverse().toString('hex');
+
+function branch(length,seed=1) {
+  const ids=[GENESIS], bodies=[null];
+  for (let height=1; height<=length; ++height) {
+    const raw = Buffer.alloc(81);
+    Buffer.from(ids.at(-1),'hex').reverse().copy(raw,4);
+    raw.writeUInt32LE(seed,36);
+    raw.writeUInt32LE(height,76);
+    ids.push(idOf(raw));
+    bodies.push(raw.toString('hex'));
+  }
+  return {ids,bodies};
+}
+
+function response(data) {
+  return {data,bytes:Buffer.byteLength(JSON.stringify(data))};
+}
+
+function page({ids,bodies},locator,height=ids.length-1) {
+  const anchor = locator.find(id => ids.slice(0,height+1).includes(id));
+  const start = ids.indexOf(anchor);
+  assert.notEqual(start,-1);
+  return response({version:1,genesis:GENESIS,anchor,anchorHeight:start,tip:ids[height],tipHeight:height,
+    blocks:bodies.slice(start+1,Math.min(height,start+MAX_BLOCKS)+1)});
+}
+
+function receiver(chain=branch(0)) {
+  const active = chain.ids.slice();
+  const stored = new Map(active.map((id,height)=>[id,{height,raw:chain.bodies[height]}]));
+  const submitted = [];
+  const rpc = async (method,arg)=>{
+    switch (method) {
+      case 'getblockchaininfo': return {blocks:active.length-1,bestblockhash:active.at(-1)};
+      case 'getblockhash': return active[arg];
+      case 'getblockheader': {
+        const {height} = stored.get(arg);
+        return {height,confirmations:active[height] === arg ? active.length-height : -1};
+      }
+      case 'getblock': return stored.get(arg).raw;
+      case 'getchaintips': return [{hash:submitted.at(-1),status:'valid-headers'}];
+      case 'submitblock': {
+        const b = Buffer.from(arg,'hex');
+        const id = idOf(b);
+        submitted.push(id);
+        if (stored.has(id)) return 'duplicate';
+        const previous = b.subarray(4,36).reverse().toString('hex');
+        const height = stored.get(previous).height+1;
+        stored.set(id,{height,raw:arg,previous});
+        if (height < active.length) return 'inconclusive';
+        let cursor = id;
+        for (let i=height; active[i] !== cursor; --i) {
+          active[i] = cursor;
+          cursor = stored.get(cursor).previous;
+        }
+        return null;
+      }
+      default: assert.fail('Unexpected RPC '+method);
+    }
+  };
+  return {active,rpc,submitted};
+}
+
+test('recovery refreshes the tip before asking the next peer for the same suffix',async ()=>{
+  const target = receiver();
+  const source = branch(101);
+  const calls = [];
+  const pull = recoveryPuller({rpc:target.rpc,hosts:[A,B],fetchPage:(host,locator)=>{
+    const reply = page(source,locator);
+    calls.push([host,locator[0],reply.bytes]);
+    return reply;
+  }});
+  const first = await pull();
+  assert.deepEqual(first.sources.map(s=>s.received),[101,0]);
+  assert.deepEqual([first.accepted,first.received,first.duplicate],[101,101,0]);
+  assert.equal(first.bytes,calls[0][2]+calls[1][2]);
+  assert.ok(first.bytes < 2*calls[0][2]);
+  const idle = await pull();
+  assert.equal(idle.received,0);
+  const tip = source.ids.at(-1);
+  assert.deepEqual(calls.map(([host,id])=>[host,id]),[[A,GENESIS],[B,tip],[A,tip],[B,tip]]);
+  assert.deepEqual(target.submitted,source.ids.slice(1));
+});
+
+test('recovery rejects bad and oversized pages and still imports a later valid source',async ()=>{
+  const target = receiver();
+  const source = branch(2);
+  const pull = recoveryPuller({rpc:target.rpc,hosts:[A,B,C],fetchPage:(host,locator)=>{
+    const {data} = page(source,locator);
+    if (host === A) data.blocks = Array(MAX_BLOCKS+1).fill(data.blocks[0]);
+    if (host === B) data.tip = GENESIS;
+    return response(data);
+  }});
+  const stats = await pull();
+  assert.deepEqual(stats.sources.map(s=>s.ok),[false,false,true]);
+  assert.deepEqual(stats.sources.map(s=>s.accepted),[0,0,2]);
+  for (const row of stats.sources.slice(0,2)) assert.equal(row.error,'block validation failed');
+  assert.deepEqual(target.submitted,source.ids.slice(1));
+  assert.deepEqual(target.active,source.ids);
+});
+
+test('recovery promotes a healthy alternate and resumes after every peer goes offline',async ()=>{
+  const target = receiver();
+  const source = branch(3);
+  const online = new Map([[B,1]]);
+  const calls = [];
+  const pull = recoveryPuller({rpc:target.rpc,hosts:[A,B],fetchPage:(host,locator)=>{
+    calls.push(host);
+    if (!online.has(host)) throw new Error('private peer diagnostic');
+    return page(source,locator,online.get(host));
+  }});
+  const initial = await pull();
+  assert.equal(initial.accepted,1);
+  assert.deepEqual(initial.sources.map(s=>s.ok),[false,true]);
+  assert.doesNotMatch(JSON.stringify(initial),/private peer diagnostic/);
+  online.set(A,2);
+  online.set(B,2);
+  const second = await pull();
+  assert.deepEqual(calls,[A,B,B,A]);
+  assert.deepEqual(second.sources.map(s=>[s.host,s.accepted]),[[A,0],[B,1]]);
+  online.clear();
+  const outage = await pull();
+  assert.ok(outage.sources.every(s=>!s.ok && s.error === 'peer unavailable'));
+  assert.equal(outage.bytes,0);
+  assert.equal(target.active.at(-1),source.ids[2]);
+  online.set(A,3);
+  const restored = await pull();
+  assert.equal(restored.accepted,1);
+  assert.deepEqual(target.active,source.ids);
+});
+
+test('a slow primary allows alternate progress while concurrent callers share one pull',{timeout:3000},async ()=>{
+  const target = receiver();
+  const source = branch(2);
+  const parked = Promise.withResolvers();
+  const progressed = Promise.withResolvers();
+  const calls = [];
+  const rpc = async (op,...args)=>{
+    const result = await target.rpc(op,...args);
+    if (op === 'getblockchaininfo' && result.blocks === 2) progressed.resolve();
+    return result;
+  };
+  const pull = recoveryPuller({rpc,hosts:[A,B],graceMs:1,fetchPage:(host,locator)=>{
+    calls.push(host);
+    return host === A ? parked.promise : page(source,locator);
+  }});
+  const pending = pull();
+  assert.equal(pending,pull());
+  await progressed.promise;
+  assert.deepEqual(calls,[A,B]);
+  assert.equal(pending,pull());
+  parked.resolve(page(source,[GENESIS]));
+  const stats = await pending;
+  assert.deepEqual(stats.sources.map(s=>[s.accepted,s.duplicate]),[[0,2],[2,0]]);
+  assert.deepEqual(target.active,source.ids);
+});
+
+for (const phase of ['last block', 'locator refresh', 'rejected tail']) {
+  test('alternate requests use the accepted prefix when grace expires during ' + phase, async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const target = receiver();
+    const source = branch(4);
+    const importing = Promise.withResolvers();
+    const resume = Promise.withResolvers();
+    const requests = [];
+    const rpc = async (method, arg) => {
+      const refresh = method === 'getblockchaininfo' && target.active.length === 4;
+      const third = method === 'submitblock' && arg === source.bodies[3];
+      if (phase === 'locator refresh' ? refresh : third) {
+        importing.resolve();
+        await resume.promise;
+        if (phase === 'rejected tail') return 'refused';
+      }
+      return target.rpc(method, arg);
+    };
+    const rejected = phase === 'rejected tail';
+    const accepted = rejected ? 2 : 3;
+    const alternateHeight = rejected ? 2 : 4;
+    const pull = recoveryPuller({
+      rpc, hosts: [A, B], graceMs: 10,
+      fetchPage(host, locator) {
+        requests.push([host, locator[0]]);
+        return page(source, locator, host === A ? 3 : alternateHeight);
+      },
+    });
+    const pending = pull();
+    await importing.promise;
+    t.mock.timers.tick(10);
+    await nextTurn();
+    resume.resolve();
+    const stats = await pending;
+    assert.deepEqual(requests, [[A, GENESIS], [B, source.ids[accepted]]]);
+    assert.equal(stats.sources[0].ok, !rejected);
+    assert.equal(stats.sources[1].received, alternateHeight - accepted);
+    assert.equal(stats.duplicate, 0);
+    assert.equal(stats.accepted, alternateHeight);
+    assert.deepEqual(target.active, source.ids.slice(0, alternateHeight + 1));
+  });
+}
+
+test('a third peer waits for both imports when the slow first reply joins a busy queue', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const source = branch(4);
+  const target = receiver();
+  const primary = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  const requests = [];
+  const rpc = async (method, arg) => {
+    if (method === 'submitblock' && arg === source.bodies[1]) await resume.promise;
+    return target.rpc(method, arg);
+  };
+  const pull = recoveryPuller({
+    rpc, hosts: [A, B, C], graceMs: 10,
+    fetchPage(host, locator) {
+      requests.push([host, locator[0]]);
+      if (host === A) return primary.promise;
+      return page(source, locator, host === B ? 2 : 4);
+    },
+  });
+  const pending = pull();
+  await nextTurn();
+  t.mock.timers.tick(10); // A has not replied, so B may start.
+  await nextTurn();
+  t.mock.timers.tick(10); // Core is importing B's page.
+  await nextTurn();
+  primary.resolve(page(source, [GENESIS], 3));
+  await nextTurn();
+  resume.resolve();
+  const stats = await pending;
+  assert.deepEqual(requests, [[A, GENESIS], [B, GENESIS], [C, source.ids[3]]]);
+  assert.deepEqual(stats.sources.map(s => s.received), [3, 2, 1]);
+  // The two pages already on the wire overlap. Never hide those downloads.
+  assert.equal(stats.duplicate, 2);
+  assert.equal(stats.accepted, 4);
+  assert.deepEqual(target.active, source.ids);
+});
+
+async function expireGrace(t) {
+  await nextTurn();
+  t.mock.timers.tick(10);
+  await nextTurn();
+}
+
+test('a cancelled primary can still supply the suffix missing from the alternate', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const target = receiver();
+  const source = branch(5);
+  const requests = [];
+  const pull = recoveryPuller({
+    rpc: target.rpc, hosts: [A, B], graceMs: 10,
+    fetchPage(host, locator, signal) {
+      requests.push({ host, locator, signal });
+      if (requests.length === 1) {
+        return new Promise((resolve, reject) => {
+          signal.addEventListener('abort', () => reject(new StaleLocatorError()), { once: true });
+        });
+      }
+      return page(source, locator, host === B ? 2 : 5);
+    },
+  });
+  const pending = pull();
+  await expireGrace(t);
+  assert.equal(requests[0].signal.aborted, true);
+  const stats = await pending;
+  assert.deepEqual(requests.map(r => [r.host, r.locator[0]]), [[A, GENESIS], [B, GENESIS], [A, source.ids[2]]]);
+  assert.ok(requests[1].signal instanceof AbortSignal);
+  assert.equal(requests[2].signal, undefined);
+  assert.deepEqual(stats.sources.map(s => [s.refreshed, s.accepted]), [[true, 3], [undefined, 2]]);
+  assert.equal(stats.bytes, page(source, [GENESIS], 2).bytes + page(source, [source.ids[2]]).bytes);
+  assert.deepEqual([stats.received, stats.accepted, stats.duplicate], [5, 5, 0]);
+  assert.deepEqual(target.submitted, source.ids.slice(1));
+});
+
+test('a rejected tail refreshes a waiting primary once from the accepted prefix', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const target = receiver();
+  const source = branch(4);
+  const alternate = page(source, [GENESIS], 3);
+  // Keep the header linked, but have the node reject the last block body.
+  const refused = source.bodies[3].slice(0, 160) + 'ff';
+  alternate.data.blocks[2] = refused;
+  const requests = [];
+  const pull = recoveryPuller({
+    hosts: [A, B], graceMs: 10,
+    rpc(method, ...args) {
+      if (method === 'submitblock' && args[0] === refused) return 'refused';
+      return target.rpc(method, ...args);
+    },
+    fetchPage(host, locator, signal) {
+      requests.push([host, locator[0]]);
+      if (host === B) return alternate;
+      if (!signal) return page(source, locator);
+      return new Promise((resolve, reject) => {
+        signal.addEventListener('abort', () => reject(new StaleLocatorError()), { once: true });
+      });
+    },
+  });
+  const pending = pull();
+  await expireGrace(t);
+  const stats = await pending;
+  assert.deepEqual(requests, [[A, GENESIS], [B, GENESIS], [A, source.ids[2]]]);
+  assert.deepEqual(stats.sources.map(s => [s.ok, s.received, s.accepted]), [[true, 2, 2], [false, 3, 2]]);
+  assert.equal(stats.sources[1].error, 'block validation failed');
+  assert.equal(stats.bytes, alternate.bytes + page(source, [source.ids[2]]).bytes);
+  assert.equal(stats.duplicate, 0);
+  assert.deepEqual(target.active, source.ids);
+});
+
+test('a refreshed request keeps the lagging peer checkpoint outside the sparse locator', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const target = receiver();
+  const source = branch(121);
+  const locators = [];
+  const stalled = Promise.withResolvers();
+  let height = 120;
+  const pull = recoveryPuller({
+    rpc: target.rpc, hosts: [A, B], graceMs: 10,
+    fetchPage(host, locator) {
+      if (host === B) return page(source, locator, height);
+      locators.push(locator);
+      return locators.length === 2 ? stalled.promise : page(source, locator, 3);
+    },
+  });
+  assert.equal((await pull()).accepted, 120);
+  height++;
+  const pending = pull();
+  await expireGrace(t);
+  stalled.reject(new StaleLocatorError());
+  const stats = await pending;
+  assert.deepEqual(locators.slice(1).map(ids => ids.slice(0, 2)), [
+    [source.ids[120], source.ids[3]], [source.ids[121], source.ids[3]],
+  ]);
+  assert.deepEqual([stats.sources[0].refreshed, stats.received, stats.duplicate], [true, 1, 0]);
+});
+
+for (const condition of ['offline', 'unchanged', 'on a shorter fork']) {
+  test('a stalled primary stays open when the alternate is ' + condition, async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const target = receiver(branch(3));
+    const source = branch(4);
+    const stalled = Promise.withResolvers();
+    let primary;
+    const pull = recoveryPuller({
+      rpc: target.rpc, hosts: [A, B], graceMs: 10,
+      fetchPage(host, locator, signal) {
+        if (host === A) {
+          primary = signal;
+          return stalled.promise;
+        }
+        if (condition === 'offline') throw new Error('unavailable');
+        return condition === 'unchanged' ? page(source, locator, 3) : page(branch(1, 2), locator);
+      },
+    });
+    const pending = pull();
+    await expireGrace(t);
+    assert.equal(primary.aborted, false);
+    stalled.resolve(page(source, [source.ids[3]]));
+    const stats = await pending;
+    assert.ok(stats.sources.every(s => !Object.hasOwn(s, 'refreshed')));
+    assert.equal(stats.sources[1].ok, condition !== 'offline');
+    assert.equal(stats.staged, condition === 'on a shorter fork' ? 1 : 0);
+    assert.equal(stats.accepted, 1);
+    assert.deepEqual(target.active, source.ids);
+  });
+}
+
+for (const failure of ['an unsolicited stale error', 'an ordinary failure after cancellation', 'a failed refresh']) {
+  test('a peer gets no further requests after ' + failure, async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const target = receiver();
+    const stalled = Promise.withResolvers();
+    const signals = [];
+    const pull = recoveryPuller({
+      rpc: target.rpc, hosts: [A, B], graceMs: 10,
+      fetchPage(host, locator, signal) {
+        if (host === B) return page(branch(1), locator);
+        signals.push(signal);
+        if (signals.length === 1) return stalled.promise;
+        if (signals.length === 2) throw new StaleLocatorError();
+        throw new Error('unexpected additional retry');
+      },
+    });
+    const pending = pull();
+    await nextTurn();
+    const cancelled = failure !== 'an unsolicited stale error';
+    if (cancelled) await expireGrace(t);
+    assert.equal(signals[0].aborted, cancelled);
+    const ordinary = Object.assign(new Error('private detail'), { name: 'StaleLocatorError' });
+    stalled.reject(failure === 'an ordinary failure after cancellation' ? ordinary : new StaleLocatorError());
+    const stats = await pending;
+    const retry = failure === 'a failed refresh';
+    assert.equal(signals.length, retry ? 2 : 1);
+    if (retry) assert.equal(signals[1], undefined);
+    assert.equal(stats.sources[0].refreshed, retry ? true : undefined);
+    assert.equal(stats.sources[0].error, 'peer unavailable');
+    assert.equal(stats.sources[1].accepted, 1);
+  });
+}
+
+test('a late body counts in full even after another stalled request refreshes out of order', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const target = receiver();
+  const source = branch(4);
+  const first = Promise.withResolvers();
+  const second = Promise.withResolvers();
+  const requests = [];
+  const pull = recoveryPuller({
+    rpc: target.rpc, hosts: [A, B, C], graceMs: 10,
+    fetchPage(host, locator, signal) {
+      requests.push({ host, locator, signal });
+      if (host === A) return first.promise;
+      if (host === B && signal) return second.promise;
+      return page(source, locator, host === C ? 2 : 3);
+    },
+  });
+  const pending = pull();
+  await expireGrace(t);
+  await expireGrace(t);
+  assert.ok(requests.slice(0, 2).every(r => r.signal.aborted));
+  second.reject(new StaleLocatorError());
+  await nextTurn();
+  const late = page(source, [GENESIS]);
+  first.resolve(late);
+  const stats = await pending;
+  assert.deepEqual(requests.map(r => r.host), [A, B, C, B]);
+  assert.equal(requests[3].locator[0], source.ids[2]);
+  assert.deepEqual(stats.sources.map(s => [s.received, s.duplicate, s.refreshed]), [
+    [4, 3, undefined], [1, 0, true], [2, 0, undefined],
+  ]);
+  assert.equal(stats.sources[0].bytes, late.bytes);
+  assert.deepEqual([stats.received, stats.accepted, stats.duplicate], [7, 4, 3]);
+  assert.deepEqual(target.active, source.ids);
+});
+
+test('a shorter fork keeps its own checkpoint across outages, idle rounds and eventual takeover',async ()=>{
+  const target = receiver(branch(140,2));
+  const source = branch(150);
+  const localTip = target.active.at(-1);
+  let height = 137;
+  const locators = [];
+  const pull = recoveryPuller({rpc:target.rpc,hosts:[A],fetchPage:(_,locator)=>{
+    locators.push(locator);
+    if (!height) throw new Error('offline');
+    return page(source,locator,height);
+  }});
+  const first = await pull();
+  assert.deepEqual([first.staged,first.accepted],[128,0]);
+  height = 0;
+  assert.equal((await pull()).sources[0].ok,false);
+  height = 137;
+  assert.equal((await pull()).staged,9);
+  assert.equal((await pull()).received,0);
+  assert.equal(target.active.at(-1),localTip);
+  height = 150;
+  const final = await pull();
+  assert.deepEqual([final.staged,final.accepted,final.duplicate],[3,10,0]);
+  assert.deepEqual(locators.slice(1).map(l=>l.slice(0,2)),
+    [128,128,137,137].map(h=>[localTip,source.ids[h]]));
+  assert.deepEqual(target.active,source.ids);
+  assert.equal((await pull()).received,0);
+  assert.equal(locators.at(-1)[0],source.ids.at(-1));
+});
+
+test('follow closes the stale RPC client and reopens after a cookie rotation',{timeout:3000},async ()=>{
+  const control = new AbortController();
+  const events = [], reports = [];
+  let attempts = 0;
+  const open = async ()=>{
+    const generation = ++attempts;
+    events.push('open'+generation);
+    if (generation === 2) throw new Error('no cookie while restarting');
+    return {
+      relay:{
+        async pull() { events.push('poll'+generation); return {accepted:generation}; },
+        async close() { events.push('close'+generation); },
+      },
+      async rpc() {
+        if (generation === 1) throw new Error('old cookie rejected');
+        return {blocks:3,bestblockhash:'ab'.repeat(32)};
+      },
+    };
+  };
+  await follow({open,interval:1,signal:control.signal,report:record=>{
+    reports.push(record);
+    if (reports.length === 3) control.abort();
+  }});
+  assert.deepEqual(events,['open1','poll1','close1','open2','open3','poll3','close3']);
+  assert.deepEqual(reports,[{status:'waiting for local lab'},{status:'waiting for local lab'},
+    {height:3,tip:'ab'.repeat(32),accepted:3}]);
+});
+
+test('follow refuses to retry an initial identity failure',async ()=>{
+  const control = new AbortController();
+  let attempts = 0;
+  const open = async ()=>{ ++attempts; throw new Error('wrong lab'); };
+  await assert.rejects(follow({open,interval:1,signal:control.signal,report:()=>control.abort()}),/wrong lab/);
+  assert.equal(attempts,1);
+});
+
+test('a lagging peer keeps its last checkpoint after the sparse active locator moves past it',async ()=>{
+  const target = receiver();
+  const source = branch(120);
+  const shortRequests = [];
+  const pull = recoveryPuller({rpc:target.rpc,hosts:[A,B],fetchPage:(host,locator)=>{
+    if (host === A) shortRequests.push(locator);
+    return page(source,locator,host === A ? 3 : 120);
+  }});
+  const sync = await pull();
+  assert.deepEqual(sync.sources.map(s=>s.accepted),[3,117]);
+  const settled = await pull();
+  assert.ok(settled.sources.every(s=>s.ok));
+  assert.equal(settled.received,0);
+  assert.deepEqual(shortRequests[1].slice(0,2),[source.ids[120],source.ids[3]]);
+  assert.deepEqual(target.submitted,source.ids.slice(1));
+});
+
+test('a rejected tail leaves its accepted prefix available to the next source',async ()=>{
+  const target = receiver();
+  const source = branch(3);
+  const rpc = (op,arg)=>op === 'submitblock' && arg === source.bodies[3] ?
+    'refused' : target.rpc(op,arg);
+  const pull = recoveryPuller({rpc,hosts:[A,B],fetchPage:(host,locator)=>
+    page(source,locator,host === A ? 3 : 2)});
+  const stats = await pull();
+  assert.deepEqual(stats.sources.map(s=>[s.ok,s.received,s.accepted]),[[false,3,2],[true,0,0]]);
+  assert.equal(stats.duplicate,0);
+  assert.deepEqual(target.active,source.ids.slice(0,3));
+  assert.deepEqual(target.submitted,source.ids.slice(1,3));
+});

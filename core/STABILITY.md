@@ -1,0 +1,144 @@
+# Qbit v0.8 development build · Recovery and sustained operation
+
+This is a private regtest checkpoint. Use the same offline `qbitd-lab` and pinned link directories as in the [network setup](NETWORK.md#connect-the-lab). Start this process in place of the original relay on each host.
+
+```sh
+node core/recovery-relay.mjs --datadir "$HOME/qbit-wallet-lab" --link "$HOME/qbit-link" --interval 10
+```
+
+The HTTP block format, legacy paired links, TLS 1.3 identities and Core validation rules are unchanged. A pull gives the preferred source up to 15 seconds before starting another request. An unavailable source falls back to the next peer. Once a page updates Core the next request advertises the new local tip, including a valid prefix preceding a rejected block. Each source retains an in-memory checkpoint for lagging or competing branches. Parallel requests after the grace period can still overlap. Concurrent callers share a single round.
+
+The process reports each source separately. If a previously verified daemon restarts, the follower closes its listener, reloads the local cookie and requires the original chain, genesis, version, wallet capability and disabled P2P checks to succeed before serving again. The first startup requires a working local node. Use Ctrl+C to stop.
+
+## Retrieve the remaining blocks from a slow peer
+
+The [longer branch trial](../lab/refresh_suffix.py) uses the authenticated
+guest relay from the delayed-header experiment. A first mines eight
+blocks and B imports them. A then mines eight more and delays sending
+its reply to C. Once the experimental 1.5 second grace period expires,
+C receives the first eight blocks from B. Only A can supply the rest.
+
+The control lets the original request finish. The next stage starts
+at height 16 with fresh blocks. C cancels the unanswered request and
+returns to A using the exact tip it received from B. A reports both
+locators and confirms the original socket closed before headers.
+Only after C finishes does B ask for the last eight blocks. All three
+guests compare chainwork, tips and UTXO digests at 16 and again at 32.
+
+Use the pinned offline daemon and isolated VM tools with a fresh output
+path. The driver checks each live stage before saving the result.
+
+```sh
+python3 -B lab/refresh_suffix.py "$VM_TOOLS" "$QBIT_OFFLINE" suffix.json
+```
+
+Run `node lab/verify-refresh-suffix.mjs` from the project root to replay
+the archived observations, including
+a separate reboot and link recovery check. The 16-block pages in the
+two stages differ by one JSON byte. Received body bytes exclude request
+traffic, headers and transport overhead. A reply already past its headers
+can still contain duplicates.
+
+## Refresh an unanswered request
+
+The preferred peer can be slow even when Core has no imports in flight.
+After the grace period, another peer can supply a page first. When Core
+accepts blocks and changes its active tip, the relay cancels outstanding
+first requests that are still waiting for headers. This also works when
+only a prefix of the page passes validation.
+
+After queued imports finish, the relay offers each affected peer the
+latest locator and its own fork checkpoint. A slow peer may still have
+a longer branch. Each peer gets at most one refresh per round. A timeout
+or a peer error ends that request. Once headers arrive the relay finishes
+reading and validating the response and counts any repeated blocks.
+
+The comparison runs on three
+isolated Linux guests. A holds its response to C while B supplies eight
+blocks over a mutually authenticated link. C uses a 1.5 second grace
+period in both stages. The control ignores cancellation. The second stage
+enables it and uses the next eight heights. The regular relay still waits
+15 seconds. Run with the isolated VM tools and the pinned offline daemon.
+Choose a fresh output path.
+
+```sh
+python3 -B lab/refresh_trial.py "$VM_TOOLS" "$QBIT_OFFLINE" refresh.json
+node lab/verify-stability.mjs
+```
+
+The Python driver records a fresh run. The Node verifier checks the
+archived runs. C received 8,546 bytes of JSON response bodies and eight
+repeated blocks in the control, then 4,558 bytes and zero repeats with
+refresh enabled. The latter total includes a 284-byte reply from A.
+Requests, headers, TLS and link overhead are outside this comparison.
+
+## An import that outlasts the grace period
+
+If Core is still importing a page when the grace period expires, the old
+locator can cause the next source to send that page again. The receiver
+now waits for the import queue to drain, including any reply that joined
+the queue during the wait. It builds the next request from the updated
+tip. A rejected tail still leaves the accepted prefix available.
+
+A peer with no reply in the queue cannot hold up fallback. The in-memory
+driver below ignores cancellation, so its outstanding request still
+overlaps a second request when the first reply is late. The receiver
+counts those duplicates.
+
+Run the following from the project root with Node 24 and the pinned
+offline lab daemon. The driver starts four disconnected regtest processes
+and passes block pages in memory. Two nodes serve the same eight blocks.
+One receiver sees a delayed response and the other delays the first local
+submission. Each delay lasts 500 ms with a 250 ms grace period. The numbers
+describe JSON response bodies, excluding requests and transport overhead.
+
+```sh
+node core/check-import-grace.mjs "$QBIT_OFFLINE"
+node lab/verify-stability.mjs
+```
+
+To repeat the historical control with the same driver, use the Git bundle
+and an absolute path to the daemon. The following commands create a fresh
+directory for the old sources and print its location.
+
+```sh
+(
+  set -eu
+  prior=$(mktemp -d)
+  echo "$prior"
+  git archive f949bbc core link.mjs evidence/v0.8/stability.json | tar -x -C "$prior"
+  cp core/check-import-grace.mjs "$prior/core/"
+  node "$prior/core/check-import-grace.mjs" "$QBIT_OFFLINE"
+)
+```
+
+The dev.36 private VM run uses
+the normal timers and mutual TLS. It records three recovery cycles.
+The independent 72-hour exercise continues with the relay it started
+with. Keep that run's frozen source files unchanged.
+
+## Reproduction
+
+Run from the repository root with Node 24. The VM exercise also needs [prepared Debian x86-64 tools](../lab/README-base.md), Python 3.11+, OpenSSL and three isolated temporary disks. Only use a trusted daemon because the harness calls `ldd`. Keep disks, wallets and certificates outside source control.
+
+```sh
+node --test --test-isolation=none --test-reporter=spec
+node core/check-unsaved.mjs bin/qbitd-lab
+node lab/verify-stability.mjs
+python3 -B lab/stability.py "$HOME/qbit-vm-tools" bin/qbitd-lab "$HOME/recovery.json"
+python3 -B lab/stability.py "$HOME/qbit-vm-tools" bin/qbitd-lab "$HOME/soak.json" --hours 72
+python3 -B lab/soak-status.py "$HOME/soak.json"
+```
+
+Choose a fresh output name each time. The default exercise completes three recovery cycles. With `--hours 24` or `--hours 72`, the timer starts after the payment, reboot and initial catch-up. Every ten minutes both sources stop serving, C observes the outage, A mines a block, B fetches it and C must rejoin automatically. The initial outage uses a full guest shutdown. The repeated outages stop the two relay services. Samples record the three ledger tips, cumulative CPU ticks, RSS, process I/O, disk usage and guest NIC counters. RSS combines the native process and its relay and may count shared pages twice.
+
+The live report uses the same stem with `.status.json` and `.samples.jsonl`. A 24-hour snapshot is written during a 72-hour run. The supervisor rejects gaps over 150 seconds and clock divergence over 15 seconds. A stopped process, a missing interval or a resumed machine with a clock gap cannot be credited as a continuous run. Retain the journal if interrupted and restart under a fresh name. The final report requires full chain and UTXO agreement and clean guest shutdown. Review the resource trend separately before accepting long-run stability. See short-run observations.
+
+## Read a running test
+
+The read-only status tool checks elapsed time, PID and report path, sample order, UTC continuity, outage counts, tip changes and cumulative resource counters. Use it from the current tree even when a run uses a frozen copy of the supervisor. It never starts a guest or updates the journal. An uncommitted last line can exist while the supervisor appends a sample.
+
+- `continuous_seconds` ends at the last committed sample. `state` must be checked separately. A stale or interrupted run earns no completed duration.
+- `checkpoint_24h_verified` records whether the day snapshot matches the first committed sample at or beyond 24 hours, with at least 144 recoveries. This is an intermediate observation. A running or interrupted 72-hour run still reports zero `completed_hours`.
+- A passing run requires the requested duration, all recorded recovery pairs, journal and three-guest sample agreement, matching final chain and UTXO checks and clean shutdown of all four guest boots. The short exercise has a zero-hour target.
+- CPU ticks, process read and write bytes, and NIC byte counts are deltas from the first sample. Disk growth measures changes in used space. These are different measures. The final event stream becomes available only after guest shutdown.

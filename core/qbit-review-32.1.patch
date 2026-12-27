@@ -1,0 +1,235 @@
+--- a/src/wallet/rpc/qbit.cpp
++++ b/src/wallet/rpc/qbit.cpp
+@@ -2,7 +2,9 @@
+ // Distributed under the MIT software license, see the accompanying file COPYING.
+ // Experimental, isolated witness-v2 wallet. Never import real Bitcoin funds.
+ #include <addresstype.h>
++#include <coins.h>
+ #include <consensus/validation.h>
++#include <hash.h>
+ #include <core_io.h>
+ #include <interfaces/chain.h>
+ #include <key_io.h>
+@@ -239,7 +241,29 @@
+     });
+ }
+
+-UniValue Send(CWallet& wallet, const JSONRPCRequest& request)
++// Require the wallet tip to be the current active tip, even if a same-height
++// replacement is still waiting in the wallet notification queue.
++void CheckInputs(CWallet& wallet, const uint256& tip, const std::vector<Coin>& inputs)
++    EXCLUSIVE_LOCKS_REQUIRED(wallet.cs_wallet)
++{
++    std::map<COutPoint, ::Coin> coins;
++    for (const auto& input : inputs) coins.try_emplace(input.outpoint);
++    wallet.chain().findCoins(coins);
++    for (const auto& input : inputs) {
++        const auto& coin = coins.at(input.outpoint);
++        if (coin.IsSpent() || coin.out != input.output || wallet.IsSpent(input.outpoint)) {
++            throw JSONRPCError(RPC_INVALID_PARAMETER, "Reviewed inputs are unavailable. Review the payment again");
++        }
++    }
++    bool active{false};
++    interfaces::FoundBlock next;
++    if (!wallet.chain().findBlock(tip, interfaces::FoundBlock{}.inActiveChain(active).nextBlock(next)) ||
++        !active || next.found || wallet.GetLastBlockHash() != tip) {
++        throw JSONRPCError(RPC_INVALID_PARAMETER, "Chain tip changed. Review the payment again");
++    }
++}
++
++UniValue Review(CWallet& wallet, const JSONRPCRequest& request)
+ {
+     const auto dest = DecodeDestination(request.params[0].get_str());
+     if (!IsValidDestination(dest)) throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Invalid Qbit destination");
+@@ -249,7 +273,10 @@
+     }
+     const CAmount amount = AmountFromValue(request.params[1]);
+     const int rate = request.params[2].getInt<int>();
+-    const bool preview = !request.params[3].isNull() && request.params[3].get_bool();
++    const bool preview = request.params[3].isNull();
++    if (EncodeDestination(dest) != request.params[0].get_str()) {
++        throw JSONRPCError(RPC_INVALID_PARAMETER, "Use a canonical Qbit address");
++    }
+     const CTxOut pay{amount, script};
+     const auto dust_rate = wallet.chain().relayDustFee();
+     if (amount <= 0 || IsDust(pay, dust_rate)) throw JSONRPCError(RPC_INVALID_PARAMETER, "Payment is zero or dust");
+@@ -260,7 +287,11 @@
+     wallet.BlockUntilSyncedToCurrentChain();
+     LOCK(wallet.cs_wallet);
+     auto pool = ReadPool(wallet);
+-    EnsureWalletIsUnlocked(wallet);
++    if (preview && !wallet.IsLocked()) {
++        throw JSONRPCError(RPC_WALLET_ERROR, "Lock the wallet before requesting a review");
++    }
++    if (!preview) EnsureWalletIsUnlocked(wallet);
++    const uint256 tip = wallet.GetLastBlockHash();
+     const auto funds = Collect(wallet, pool);
+     if (amount > funds.spendable) throw JSONRPCError(RPC_WALLET_INSUFFICIENT_FUNDS, "Insufficient confirmed Qbit funds");
+
+@@ -303,34 +334,73 @@
+     }
+     if (!vsize) throw JSONRPCError(RPC_WALLET_INSUFFICIENT_FUNDS, "Insufficient Qbit funds including the fee");
+     if (fee > wallet.m_default_max_tx_fee) throw JSONRPCError(RPC_WALLET_ERROR, "Fee exceeds wallet maximum");
++    std::string change_address;
+     if (change) {
+         if (GetTransactionWeight(CTransaction{tx}) > MAX_STANDARD_TX_WEIGHT) {
+             throw JSONRPCError(RPC_WALLET_ERROR, "Change would exceed standard transaction weight");
+         }
+         SkipUsed(wallet, pool);
+-        // A preview never writes keys, moves the cursor or commits a transaction.
+-        if (preview && pool.next == pool.slots.size()) {
+-            tx.vout.back() = CTxOut{change, Program(Commitment(qbit_keys::Generate().pubkey))};
+-        } else {
+-            const uint256 id = preview ? pool.slots.at(pool.next).program : Reserve(wallet, pool);
+-            tx.vout.back() = CTxOut{change, Program(id)};
+-        }
+-    }
+-
+-    Sign(wallet, pool, tx, selected);
+-    const CTransactionRef result = MakeTransactionRef(std::move(tx));
+-    if (total - result->GetValueOut() != fee || GetVirtualTransactionSize(*result) != vsize) {
+-        throw JSONRPCError(RPC_WALLET_ERROR, "Signed payment size or fee mismatch");
+-    }
++        // Never generate an ephemeral change destination. The exact next
++        // address must exist before review and stay unreserved until pay.
++        if (pool.next == pool.slots.size()) {
++            throw JSONRPCError(RPC_WALLET_ERROR, "Generate and back up a new address before reviewing change");
++        }
++        const auto& id = pool.slots.at(pool.next).program;
++        change_address = EncodeDestination(Destination(id));
++        tx.vout.back() = CTxOut{change, Program(id)};
++        if (tx.vout.back().scriptPubKey == script) {
++            throw JSONRPCError(RPC_INVALID_PARAMETER, "Recipient collides with the next change address");
++        }
++    }
++
++    // The non-witness transaction ID binds ordered outpoints, output scripts
++    // and values. Bind the remaining user-visible fields in native units.
++    const Txid txid{CTransaction{tx}.GetHash()};
++    HashWriter writer;
++    writer << std::string{"Qbit/review/v1"} << wallet.GetName() << tip << txid
++           << static_cast<int32_t>(rate) << fee << vsize;
++    UniValue coins{UniValue::VARR};
++    for (const auto& coin : selected) {
++        writer << coin.output.nValue;
++        UniValue row{UniValue::VOBJ};
++        row.pushKV("txid", coin.outpoint.hash.ToString());
++        row.pushKV("vout", coin.outpoint.n);
++        row.pushKV("amount", ValueFromAmount(coin.output.nValue));
++        coins.push_back(std::move(row));
++    }
++    const std::string review_id = writer.GetHash().ToString();
++    CheckInputs(wallet, tip, selected);
+     if (!preview) {
++        if (request.params[3].get_str() != review_id) {
++            throw JSONRPCError(RPC_INVALID_PARAMETER, "Payment or chain tip changed. Review the payment again");
++        }
+         if (!wallet.GetBroadcastTransactions()) throw JSONRPCError(RPC_WALLET_ERROR, "Wallet submission is disabled");
++        Sign(wallet, pool, tx, selected);
++        const CTransactionRef result = MakeTransactionRef(std::move(tx));
++        if (result->GetHash() != txid || total - result->GetValueOut() != fee || GetVirtualTransactionSize(*result) != vsize) {
++            throw JSONRPCError(RPC_WALLET_ERROR, "Signed payment differs from review");
++        }
++        CheckInputs(wallet, tip, selected);
++        if (change) {
++            const auto& approved = result->vout.back().scriptPubKey;
++            if (Program(Reserve(wallet, pool)) != approved) {
++                throw JSONRPCError(RPC_WALLET_ERROR, "Change address differs from review");
++            }
++        }
+         wallet.CommitTransaction(result);
+         if (!wallet.mapWallet.at(result->GetHash()).InMempool()) {
+             throw JSONRPCError(RPC_WALLET_ERROR, "Transaction saved but not in the mempool. Check wallet history before retrying");
+         }
+     }
+     UniValue reply{UniValue::VOBJ};
+-    reply.pushKV("txid", result->GetHash().ToString());
++    reply.pushKV("review_id", review_id);
++    reply.pushKV("tip", tip.ToString());
++    reply.pushKV("txid", txid.ToString());
++    reply.pushKV("recipient", EncodeDestination(dest));
++    reply.pushKV("amount", ValueFromAmount(amount));
++    reply.pushKV("fee_rate", rate);
++    reply.pushKV("change_address", change_address);
++    reply.pushKV("coins", std::move(coins));
+     reply.pushKV("fee", ValueFromAmount(fee));
+     reply.pushKV("change", ValueFromAmount(change));
+     reply.pushKV("vsize", vsize);
+@@ -424,7 +494,7 @@
+ {
+     return RPCMethod{
+         "sendqbit",
+-        "Sign a payment from confirmed native Qbit outputs and submit it to the isolated node unless dry_run is true.",
++        "Disabled in the payment review profile. Use reviewqbit.",
+         {
+             {"address", RPCArg::Type::STR, RPCArg::Optional::NO, "Qbit witness-v2 destination"},
+             {"amount", RPCArg::Type::AMOUNT, RPCArg::Optional::NO, "Amount in test coins"},
+@@ -443,8 +513,49 @@
+         [](const RPCMethod&, const JSONRPCRequest& request) -> UniValue {
+             const auto wallet = GetWalletForJSONRPCRequest(request);
+             if (!wallet) return UniValue::VNULL;
+-            return Send(*wallet, request);
++            throw JSONRPCError(RPC_INVALID_PARAMETER, "Direct payments are disabled. Use reviewqbit");
+         },
+     };
+ }
++
++RPCMethod reviewqbit()
++{
++    return RPCMethod{
++        "reviewqbit",
++        "Review while locked. To submit, unlock and repeat the payment with its exact review identifier.",
++        {
++            {"address", RPCArg::Type::STR, RPCArg::Optional::NO, "Qbit witness-v2 destination"},
++            {"amount", RPCArg::Type::AMOUNT, RPCArg::Optional::NO, "Amount in test coins"},
++            {"fee_rate", RPCArg::Type::NUM, RPCArg::Optional::NO, "Positive integer satoshis per virtual byte"},
++            {"approval", RPCArg::Type::STR, RPCArg::Optional::OMITTED, "Review identifier required for submission"},
++        },
++        RPCResult{RPCResult::Type::OBJ, "", "", {
++            {RPCResult::Type::STR_HEX, "review_id", "Identifier of this payment at the current tip"},
++            {RPCResult::Type::STR_HEX, "tip", "Active block hash"},
++            {RPCResult::Type::STR_HEX, "txid", "Exact non-witness transaction identifier"},
++            {RPCResult::Type::STR, "recipient", "Payment address"},
++            {RPCResult::Type::STR_AMOUNT, "amount", "Payment amount"},
++            {RPCResult::Type::NUM, "fee_rate", "Requested satoshis per virtual byte"},
++            {RPCResult::Type::STR, "change_address", "Change address or empty string"},
++            {RPCResult::Type::ARR, "coins", "Selected inputs in order", {
++                {RPCResult::Type::OBJ, "", "", {
++                    {RPCResult::Type::STR_HEX, "txid", "Previous transaction identifier"},
++                    {RPCResult::Type::NUM, "vout", "Output index"},
++                    {RPCResult::Type::STR_AMOUNT, "amount", "Input amount"},
++                }},
++            }},
++            {RPCResult::Type::STR_AMOUNT, "fee", "Total fee"},
++            {RPCResult::Type::STR_AMOUNT, "change", "Amount returned to this wallet"},
++            {RPCResult::Type::NUM, "vsize", "Signed virtual bytes"},
++            {RPCResult::Type::NUM, "inputs", "Number of confirmed inputs"},
++            {RPCResult::Type::BOOL, "sent", "Accepted into the local mempool"},
++        }},
++        RPCExamples{""},
++        [](const RPCMethod&, const JSONRPCRequest& request) -> UniValue {
++            const auto wallet = GetWalletForJSONRPCRequest(request);
++            if (!wallet) return UniValue::VNULL;
++            return Review(*wallet, request);
++        },
++    };
++}
+ } // namespace wallet
+--- a/src/wallet/rpc/wallet.cpp
++++ b/src/wallet/rpc/wallet.cpp
+@@ -1128,6 +1128,7 @@
+ RPCMethod getnewqbitaddress();
+ RPCMethod getqbitbalance();
+ RPCMethod sendqbit();
++RPCMethod reviewqbit();
+ RPCMethod listreceivedbylabel();
+ RPCMethod listtransactions();
+ RPCMethod listsinceblock();
+@@ -1159,6 +1160,7 @@
+         {"wallet", &getnewqbitaddress},
+         {"wallet", &getqbitbalance},
+         {"wallet", &sendqbit},
++        {"wallet", &reviewqbit},
+         {"wallet", &getnewaddress},
+         {"wallet", &getrawchangeaddress},
+         {"wallet", &getreceivedbyaddress},

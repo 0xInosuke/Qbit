@@ -1,0 +1,373 @@
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -80,8 +80,14 @@
+   script/script_error.cpp
+   uint256.cpp
+ )
++option(QBIT_EASY_TEST_POW "Use the regtest genesis and easy PoW limit in the isolated lab" OFF)
++if(QBIT_EASY_TEST_POW)
++  set_property(SOURCE kernel/chainparams.cpp pow.cpp APPEND PROPERTY COMPILE_DEFINITIONS QBIT_EASY_TEST_POW)
++endif()
++find_package(OpenSSL 3.5 REQUIRED COMPONENTS Crypto)
+ target_link_libraries(bitcoin_consensus
+   PRIVATE
++    OpenSSL::Crypto
+     core_interface
+     bitcoin_crypto
+     secp256k1
+@@ -327,6 +333,8 @@
+     bitcoin_node
+     $<TARGET_NAME_IF_EXISTS:bitcoin_wallet>
+   )
++  add_executable(qbit-check EXCLUDE_FROM_ALL qbit_check.cpp)
++  target_link_libraries(qbit-check core_interface bitcoin_node $<TARGET_NAME_IF_EXISTS:bitcoin_wallet>)
+   install_binary_component(bitcoind HAS_MANPAGE)
+ endif()
+ if(ENABLE_IPC AND BUILD_DAEMON)
+--- a/src/bitcoind.cpp
++++ b/src/bitcoind.cpp
+@@ -121,6 +121,12 @@
+         return InitError(Untranslated(strprintf("Error parsing command line arguments: %s", error)));
+     }
+
++    // Never open Core's default datadir, even for the help and version commands.
++    if (args.GetBoolArg("-version", false)) return true;
++    if (args.GetPathArg("-datadir").empty()) {
++        return InitError(Untranslated("Qbit lab requires an explicit -datadir=<dedicated directory>"));
++    }
++
+     if (auto error = common::InitConfig(args)) {
+         return InitError(error->message, error->details);
+     }
+@@ -138,7 +144,7 @@
+ {
+     // Process help and version before taking care about datadir
+     if (HelpRequested(args) || args.GetBoolArg("-version", false)) {
+-        std::string strUsage = CLIENT_NAME " daemon version " + FormatFullVersion();
++        std::string strUsage = "Qbit private lab based on " CLIENT_NAME " daemon version " + FormatFullVersion();
+         if (const char* exe_name{init.exeName()}) {
+             strUsage += " ";
+             strUsage += exe_name;
+@@ -149,13 +155,8 @@
+             strUsage += FormatParagraph(LicenseInfo());
+         } else {
+             strUsage += "\n"
+-                "The " CLIENT_NAME " daemon (bitcoind) is a headless program that connects to the Bitcoin network to validate and relay transactions and blocks, as well as relaying addresses.\n\n"
+-                "It provides the backbone of the Bitcoin network and its RPC, REST and ZMQ services can provide various transaction, block and address-related services.\n\n"
+-                "There is an optional wallet component which provides transaction services.\n\n"
+-                "It can be used in a headless environment or as part of a server setup.\n"
+-                "\n"
+-                "Usage: bitcoind [options]\n"
+-                "\n";
++                "Qbit private validation lab. Use disposable test data only.\n"
++                "Usage: qbitd -regtest -datadir=<dedicated directory> -networkactive=0 -listen=0 [options]\n\n";
+             strUsage += args.GetHelpMessage();
+         }
+
+@@ -282,6 +283,18 @@
+     // Process early info return commands such as -help or -version
+     if (ProcessInitCommands(*init, args)) return EXIT_SUCCESS;
+
++    // Use a dedicated, isolated directory for the Qbit validation lab.
++    if (args.GetChainType() != ChainType::REGTEST || !args.IsArgSet("-datadir") ||
++        args.GetBoolArg("-networkactive", true) || args.GetBoolArg("-listen", true)) {
++        InitError(Untranslated("Qbit lab requires -regtest -datadir=<dedicated directory> -networkactive=0 -listen=0"));
++        return EXIT_FAILURE;
++    }
++    if (args.IsArgSet("-testactivationheight") || args.IsArgSet("-vbparams") ||
++        args.GetBoolArg("-acceptnonstdtxn", false)) {
++        InitError(Untranslated("Qbit lab requires standard policy and fixed activation rules"));
++        return EXIT_FAILURE;
++    }
++    args.SoftSetBoolArg("-acceptnonstdtxn", false);
+     // Start application
+     if (!AppInit(node) || !Assert(node.shutdown_signal)->wait()) {
+         node.exit_status = EXIT_FAILURE;
+--- a/src/kernel/chainparams.cpp
++++ b/src/kernel/chainparams.cpp
+@@ -592,7 +592,7 @@
+         m_chain_type = ChainType::REGTEST;
+         consensus.signet_blocks = false;
+         consensus.signet_challenge.clear();
+-        consensus.nSubsidyHalvingInterval = 150;
++        consensus.nSubsidyHalvingInterval = 210000;
+         consensus.BIP34Height = 1; // Always active unless overridden
+         consensus.BIP34Hash = uint256();
+         consensus.BIP65Height = 1;  // Always active unless overridden
+@@ -600,12 +600,16 @@
+         consensus.CSVHeight = 1;    // Always active unless overridden
+         consensus.SegwitHeight = 0; // Always active unless overridden
+         consensus.MinBIP9WarningHeight = 0;
++#ifdef QBIT_EASY_TEST_POW
+         consensus.powLimit = uint256{"7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"};
+-        consensus.nPowTargetTimespan = 24 * 60 * 60; // one day
++#else
++        consensus.powLimit = uint256{"00000000ffffffffffffffffffffffffffffffffffffffffffffffffffffffff"};
++#endif
++        consensus.nPowTargetTimespan = 14 * 24 * 60 * 60; // two weeks
+         consensus.nPowTargetSpacing = 10 * 60;
+-        consensus.fPowAllowMinDifficultyBlocks = true;
+-        consensus.enforce_BIP94 = opts.enforce_bip94;
+-        consensus.fPowNoRetargeting = true;
++        consensus.fPowAllowMinDifficultyBlocks = false;
++        consensus.enforce_BIP94 = false;
++        consensus.fPowNoRetargeting = false;
+
+         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].bit = 28;
+         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].nStartTime = 0;
+@@ -617,10 +621,10 @@
+         consensus.nMinimumChainWork = uint256{};
+         consensus.defaultAssumeValid = uint256{};
+
+-        pchMessageStart[0] = 0xfa;
+-        pchMessageStart[1] = 0xbf;
+-        pchMessageStart[2] = 0xb5;
+-        pchMessageStart[3] = 0xda;
++        pchMessageStart[0] = 0x51;
++        pchMessageStart[1] = 0x42;
++        pchMessageStart[2] = 0x49;
++        pchMessageStart[3] = 0x54;
+         nDefaultPort = 18444;
+         nPruneAfterHeight = opts.fastprune ? 100 : 1000;
+         m_assumed_blockchain_size = 0;
+@@ -628,9 +632,16 @@
+
+         ApplyDeploymentOptions(opts.dep_opts);
+
++#ifdef QBIT_EASY_TEST_POW
+         genesis = CreateGenesisBlock(1296688602, 2, 0x207fffff, 1, 50 * COIN);
+         consensus.hashGenesisBlock = genesis.GetHash();
+         assert(consensus.hashGenesisBlock == uint256{"0f9188f13cb7b2c71f2a335e3a4fc328bf5beb436012afca590b1a11466e2206"});
++#else
++        // A reference chain for rule comparisons only. No launch allocation.
++        genesis = CreateGenesisBlock(1231006505, 2083236893, 0x1d00ffff, 1, 50 * COIN);
++        consensus.hashGenesisBlock = genesis.GetHash();
++        assert(consensus.hashGenesisBlock == uint256{"000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f"});
++#endif
+         assert(genesis.hashMerkleRoot == uint256{"4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b"});
+
+         vFixedSeeds.clear(); //!< Regtest mode doesn't have any fixed seeds.
+@@ -640,28 +651,8 @@
+         fDefaultConsistencyChecks = true;
+         m_is_mockable_chain = true;
+
+-        m_assumeutxo_data = {
+-            {   // For use by unit tests
+-                .height = 110,
+-                .hash_serialized = AssumeutxoHash{uint256{"86e9a1205b418b16dde3a18a78c730e30137e28466bda5dbf6b33ab8fc05447c"}},
+-                .m_chain_tx_count = 111,
+-                .blockhash = uint256{"135eec25a6fb277884e5824e7aa7d052c4868161c99a5122170b5266f86c273d"},
+-            },
+-            {
+-                // For use by fuzz target src/test/fuzz/utxo_snapshot.cpp
+-                .height = 200,
+-                .hash_serialized = AssumeutxoHash{uint256{"17dcc016d188d16068907cdeb38b75691a118d43053b8cd6a25969419381d13a"}},
+-                .m_chain_tx_count = 201,
+-                .blockhash = uint256{"385901ccbd69dff6bbd00065d01fb8a9e464dede7cfe0372443884f9b1dcf6b9"},
+-            },
+-            {
+-                // For use by test/functional/feature_assumeutxo.py and test/functional/tool_bitcoin_chainstate.py
+-                .height = 299,
+-                .hash_serialized = AssumeutxoHash{uint256{"106b2c56233e378a824cf0d5ff2be42ed32c72f1605c9be288d00942908a40ac"}},
+-                .m_chain_tx_count = 334,
+-                .blockhash = uint256{"0c552ced4721c249a389eb9b08cb8da261cd46f0e7b5f9d064d48f3113406853"},
+-            },
+-        };
++        // Upstream regtest snapshots do not describe this chain.
++        m_assumeutxo_data.clear();
+
+         chainTxData = ChainTxData{
+             .nTime = 0,
+@@ -675,7 +666,7 @@
+         base58Prefixes[EXT_PUBLIC_KEY] = {0x04, 0x35, 0x87, 0xCF};
+         base58Prefixes[EXT_SECRET_KEY] = {0x04, 0x35, 0x83, 0x94};
+
+-        bech32_hrp = "bcrt";
++        bech32_hrp = "qbcrt";
+
+         // Copied from Testnet4.
+         m_headers_sync_params = HeadersSyncParams{
+--- a/src/net.cpp
++++ b/src/net.cpp
+@@ -3467,6 +3467,8 @@
+
+ void CConnman::SetNetworkActive(bool active)
+ {
++    // The lab cannot be switched back to live P2P using RPC.
++    active = false;
+     LogInfo("%s: %s\n", __func__, active);
+
+     if (fNetworkActive == active) {
+--- a/src/policy/policy.cpp
++++ b/src/policy/policy.cpp
+@@ -231,7 +231,8 @@
+         if (whichType == TxoutType::NONSTANDARD) {
+             state.Invalid(TxValidationResult::TX_INPUTS_NOT_STANDARD, "bad-txns-nonstandard-inputs", strprintf("input %u script unknown", i));
+             return state;
+-        } else if (whichType == TxoutType::WITNESS_UNKNOWN) {
++        } else if (whichType == TxoutType::WITNESS_UNKNOWN &&
++                   !(prev.scriptPubKey.size() == 34 && prev.scriptPubKey[0] == OP_2 && prev.scriptPubKey[1] == 32)) {
+             // WITNESS_UNKNOWN failures are typically also caught with a policy
+             // flag in the script interpreter, but it can be helpful to catch
+             // this type of NONSTANDARD transaction earlier in transaction
+--- a/src/pow.cpp
++++ b/src/pow.cpp
+@@ -11,6 +11,23 @@
+ #include <uint256.h>
+ #include <util/check.h>
+
++#ifdef QBIT_EASY_TEST_POW
++// Regtest's near-256-bit limit has no room for Core's intermediate
++// multiplication. Compute min(limit, floor(target * elapsed / period))
++// exactly, splitting off the remainder before scaling. Neither timespan
++// exceeds eight digits. This helper is absent from the reference build.
++static arith_uint256 LabTarget(const arith_uint256& target, uint32_t elapsed,
++                               uint32_t period, const arith_uint256& limit)
++{
++    const arith_uint256 quotient = target / period;
++    if (quotient > limit / elapsed) return limit;
++    const arith_uint256 whole = quotient * elapsed;
++    const uint64_t fraction = (target - quotient * period).GetLow64() * elapsed / period;
++    if (whole > limit - fraction) return limit;
++    return whole + fraction;
++}
++#endif
++
+ unsigned int GetNextWorkRequired(const CBlockIndex* pindexLast, const CBlockHeader *pblock, const Consensus::Params& params)
+ {
+     assert(pindexLast != nullptr);
+@@ -75,8 +92,12 @@
+         bnNew.SetCompact(pindexLast->nBits);
+     }
+
++#ifdef QBIT_EASY_TEST_POW
++    bnNew = LabTarget(bnNew, nActualTimespan, params.nPowTargetTimespan, bnPowLimit);
++#else
+     bnNew *= nActualTimespan;
+     bnNew /= params.nPowTargetTimespan;
++#endif
+
+     if (bnNew > bnPowLimit)
+         bnNew = bnPowLimit;
+@@ -101,8 +122,12 @@
+         // Calculate the largest difficulty value possible:
+         arith_uint256 largest_difficulty_target;
+         largest_difficulty_target.SetCompact(old_nbits);
++#ifdef QBIT_EASY_TEST_POW
++        largest_difficulty_target = LabTarget(largest_difficulty_target, largest_timespan, params.nPowTargetTimespan, pow_limit);
++#else
+         largest_difficulty_target *= largest_timespan;
+         largest_difficulty_target /= params.nPowTargetTimespan;
++#endif
+
+         if (largest_difficulty_target > pow_limit) {
+             largest_difficulty_target = pow_limit;
+@@ -117,8 +142,12 @@
+         // Calculate the smallest difficulty value possible:
+         arith_uint256 smallest_difficulty_target;
+         smallest_difficulty_target.SetCompact(old_nbits);
++#ifdef QBIT_EASY_TEST_POW
++        smallest_difficulty_target = LabTarget(smallest_difficulty_target, smallest_timespan, params.nPowTargetTimespan, pow_limit);
++#else
+         smallest_difficulty_target *= smallest_timespan;
+         smallest_difficulty_target /= params.nPowTargetTimespan;
++#endif
+
+         if (smallest_difficulty_target > pow_limit) {
+             smallest_difficulty_target = pow_limit;
+--- a/src/script/interpreter.cpp
++++ b/src/script/interpreter.cpp
+@@ -4,6 +4,7 @@
+ // file COPYING or http://www.opensource.org/licenses/mit-license.php.
+
+ #include <script/interpreter.h>
++#include <script/qbit.h>
+
+ #include <crypto/ripemd160.h>
+ #include <crypto/sha1.h>
+@@ -1426,8 +1427,8 @@
+     for (size_t inpos = 0; inpos < txTo.vin.size() && !(uses_bip143_segwit && uses_bip341_taproot); ++inpos) {
+         if (!txTo.vin[inpos].scriptWitness.IsNull()) {
+             if (m_spent_outputs_ready && m_spent_outputs[inpos].scriptPubKey.size() == 2 + WITNESS_V1_TAPROOT_SIZE &&
+-                m_spent_outputs[inpos].scriptPubKey[0] == OP_1) {
+-                // Treat every witness-bearing spend with 34-byte scriptPubKey that starts with OP_1 as a Taproot
++                (m_spent_outputs[inpos].scriptPubKey[0] == OP_1 || m_spent_outputs[inpos].scriptPubKey[0] == OP_2)) {
++                // Treat every witness-bearing spend with 34-byte scriptPubKey starting with OP_1 or OP_2 as a BIP341
+                 // spend. This only works if spent_outputs was provided as well, but if it wasn't, actual validation
+                 // will fail anyway. Note that this branch may trigger for scriptPubKeys that aren't actually segwit
+                 // but in that case validation will fail as SCRIPT_ERR_WITNESS_UNEXPECTED anyway.
+@@ -1752,6 +1753,25 @@
+ }
+
+ template <class T>
++bool GenericTransactionSignatureChecker<T>::CheckMLDSA65(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey) const
++{
++    if (!txdata || !txdata->m_spent_outputs_ready || !txdata->m_bip341_taproot_ready) return false;
++    uint8_t hash_type{SIGHASH_DEFAULT};
++    if (sig.size() == qbit::SIG_SIZE + 1) {
++        hash_type = sig.back();
++        if (hash_type == SIGHASH_DEFAULT) return false;
++        sig = sig.first(qbit::SIG_SIZE);
++    }
++    if (sig.size() != qbit::SIG_SIZE || pubkey.size() != qbit::PUBKEY_SIZE) return false;
++    ScriptExecutionData execdata;
++    execdata.m_annex_present = false;
++    execdata.m_annex_init = true;
++    uint256 digest;
++    if (!SignatureHashSchnorr(digest, execdata, *txTo, nIn, hash_type, SigVersion::TAPROOT, *txdata, m_mdb)) return false;
++    return qbit::Verify(pubkey, sig, digest);
++}
++
++template <class T>
+ bool GenericTransactionSignatureChecker<T>::CheckLockTime(const CScriptNum& nLockTime) const
+ {
+     // There are two kinds of nLockTime: lock-by-blockheight
+@@ -1930,6 +1950,14 @@
+     std::span stack{witness.stack};
+     ScriptExecutionData execdata;
+
++    // Native Qbit key path. Never fall through to the unknown-witness rule.
++    if (witversion == 2 && program.size() == qbit::PROGRAM_SIZE) {
++        if (is_p2sh || stack.size() != 2 || !qbit::MatchKey(stack[1], program)) {
++            return set_error(serror, SCRIPT_ERR_WITNESS_PROGRAM_MISMATCH);
++        }
++        if (!checker.CheckMLDSA65(stack[0], stack[1])) return set_error(serror, SCRIPT_ERR_EVAL_FALSE);
++        return set_success(serror);
++    }
+     if (witversion == 0) {
+         if (program.size() == WITNESS_V0_SCRIPTHASH_SIZE) {
+             // BIP141 P2WSH: 32-byte witness v0 program (which encodes SHA256(script))
+--- a/src/script/interpreter.h
++++ b/src/script/interpreter.h
+@@ -285,6 +285,11 @@
+         return false;
+     }
+
++    virtual bool CheckMLDSA65(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey) const
++    {
++        return false;
++    }
++
+     virtual bool CheckLockTime(const CScriptNum& nLockTime) const
+     {
+          return false;
+@@ -330,6 +335,7 @@
+     GenericTransactionSignatureChecker(const T* txToIn, unsigned int nInIn, const CAmount& amountIn, const PrecomputedTransactionData& txdataIn, MissingDataBehavior mdb) : txTo(txToIn), m_mdb(mdb), nIn(nInIn), amount(amountIn), txdata(&txdataIn) {}
+     bool CheckECDSASignature(const std::vector<unsigned char>& scriptSig, const std::vector<unsigned char>& vchPubKey, const CScript& scriptCode, SigVersion sigversion) const override;
+     bool CheckSchnorrSignature(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey, SigVersion sigversion, ScriptExecutionData& execdata, ScriptError* serror = nullptr) const override;
++    bool CheckMLDSA65(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey) const override;
+     bool CheckLockTime(const CScriptNum& nLockTime) const override;
+     bool CheckSequence(const CScriptNum& nSequence) const override;
+ };
+@@ -355,6 +361,11 @@
+         return m_checker.CheckSchnorrSignature(sig, pubkey, sigversion, execdata, serror);
+     }
+
++    bool CheckMLDSA65(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey) const override
++    {
++        return m_checker.CheckMLDSA65(sig, pubkey);
++    }
++
+     bool CheckLockTime(const CScriptNum& nLockTime) const override
+     {
+         return m_checker.CheckLockTime(nLockTime);

@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Explore Qbit private regtest blocks, transactions and balances.">
+  <title>Qbit Explorer</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" class="library">
+  <symbol id="i-block" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5"/></symbol>
+  <symbol id="i-tx" viewBox="0 0 24 24"><path d="M3 7h18l-4-4M21 17H3l4 4M17 11l4-4M7 13l-4 4"/></symbol>
+  <symbol id="i-pool" viewBox="0 0 24 24"><path d="m12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
+  <symbol id="i-peers" viewBox="0 0 24 24"><circle cx="12" cy="5" r="3"/><circle cx="5" cy="18" r="3"/><circle cx="19" cy="18" r="3"/><path d="m4 13 4-7m8 0 4 7m-10 7h4"/></symbol>
+  <symbol id="i-mine" viewBox="0 0 24 24"><path d="M3 21 15 9m-9-6c6 0 15 9 15 15C17 13 11 7 6 3ZM14 6l3-3 4 4-3 3M3 21l3-1 8-9"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="3.5"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 4v16l13-8z"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M3 12h18m-7-7 7 7-7 7"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+</svg>
+<a href="#view" id="skip">Skip to results</a>
+<header>
+  <div class="wrap bar">
+    <a class="brand" href="#overview"><img src="/favicon.svg" width="32" height="35" alt="">Qbit<span>Explorer</span></a>
+    <nav aria-label="Main">
+      <a href="#overview">Overview</a>
+      <a href="#list=blocks">Blocks</a>
+      <a href="#list=transactions">Transactions</a>
+    </nav>
+    <div class="controls">
+      <span id="state" role="status">Connecting</span>
+      <button id="pause" type="button" title="Refresh every 3 seconds"><svg class="icon" aria-hidden="true"><use href="#i-pause"/></svg>Pause</button>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <section class="hero" aria-label="Network search">
+    <svg aria-hidden="true" class="art" viewBox="0 0 510 244" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <pattern id="grid" width="88" height="48" patternUnits="userSpaceOnUse"><path d="M0 0 88 48M0 48 88 0" stroke="#2c6179" stroke-width=".75"/><circle cx="44" cy="24" r="1.4" fill="#437489"/></pattern>
+        <radialGradient id="fog"><stop stop-color="white"/><stop offset="1"/></radialGradient>
+        <mask id="mask"><ellipse cx="265" cy="140" rx="260" ry="126" fill="url(#fog)"/></mask>
+        <radialGradient id="halo"><stop stop-color="#39ffd2" stop-opacity=".32"/><stop offset="1" stop-color="#24b8cb" stop-opacity="0"/></radialGradient>
+        <linearGradient id="mint" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#a1ffe9"/><stop offset="1" stop-color="#35e7c2"/></linearGradient>
+        <linearGradient id="face" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#25445f"/><stop offset="1" stop-color="#0d2034"/></linearGradient>
+        <linearGradient id="left" x1="0" x2="1" y1="0" y2=".65"><stop stop-color="#1bbaad"/><stop offset="1" stop-color="#075968"/></linearGradient>
+        <g id="small">
+          <path d="m0 0 38 21v43L0 85l-38-21V21Z" fill="url(#face)" stroke="#6993b2"/>
+          <path d="M-38 21 0 42l38-21L0 0Z" fill="#234961" stroke="#7ab0c3"/>
+          <path d="M0 42v43l38-21V21Z" fill="#102b41" stroke="#427593"/>
+          <path d="m-38 54 38 21 38-21M-38 59 0 80l38-21" stroke="#3ea4af" opacity=".65"/>
+          <path d="m7 49 8-4m4-2 3-2" stroke="#66efd8" stroke-width="2.2" stroke-linecap="round"/>
+        </g>
+      </defs>
+      <path d="M0 0h510v244H0Z" fill="url(#grid)" mask="url(#mask)"/>
+      <ellipse cx="263" cy="129" rx="165" ry="117" fill="url(#halo)"/>
+      <g stroke="#448aa0" stroke-width="1.2">
+        <path d="m22 123 49 27 79-43 44 24m103-45 82 44 76-41m-76 41 84 46M81 211l64-35 39 22 31-17"/>
+        <path d="m113 86 71-39 71 39 97-53 66 36" stroke-dasharray="4 5"/>
+        <path d="m160 135 100 55 136-74" stroke="#7afde4" stroke-width="2.4"/>
+        <path d="m160 142 100 55 136-74" stroke="#36bfb8" stroke-width="1.2"/>
+      </g>
+      <g fill="#79fae7"><circle cx="71" cy="150" r="3"/><circle cx="184" cy="47" r="2.5"/><circle cx="455" cy="89" r="3"/><circle cx="184" cy="198" r="2.5"/></g>
+      <use href="#small" transform="translate(141 70)"/>
+      <use href="#small" transform="translate(393 55)"/>
+      <g transform="translate(260 23)" stroke-linejoin="round">
+        <path d="m0 97 63 35-63 35-63-35Z" fill="#0e303d" stroke="#4ae6cf"/>
+        <path d="m-58 105 58 32 58-32v19l-58 32-58-32Z" fill="#112f3e" stroke="#59d4c8"/>
+        <path d="m-58 115 58 32 58-32" stroke="#62ffde" stroke-width="3"/>
+        <path d="M0 0 58 32 0 64-58 32Z" fill="url(#mint)" stroke="#a1ffed"/>
+        <path d="m-58 32 58 32v69l-58-32Z" fill="url(#left)" stroke="#5aefd7"/>
+        <path d="m58 32-58 32v69l58-32Z" fill="#179c96" stroke="#70ffde"/>
+        <path d="m-58 94 58 32 58-32M-58 89l58 32 58-32" stroke="#66edd7" opacity=".68"/>
+        <path d="m-40 33 40 22 40-22L0 11Z" stroke="#cfffee" stroke-width="1.5"/>
+        <path d="m-22 32 22-12 22 12-22 12Z" fill="#126865"/>
+        <path d="M11 75 29 65m6-3 7-4" stroke="#acfff1" stroke-width="4" stroke-linecap="round"/>
+      </g>
+    </svg>
+    <div class="intro"><span class="eyebrow">Private regtest</span><h1>Network overview</h1></div>
+    <form id="search" role="search">
+      <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+      <input id="query" type="search" placeholder="Block height, hash, transaction ID or address" aria-label="Block height, hash, transaction ID or address" maxlength="128" spellcheck="false" autocomplete="off" required>
+      <kbd>/</kbd>
+      <button id="submit" type="submit">Search<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+    </form>
+  </section>
+  <div id="notice" role="status" hidden></div>
+  <div id="view" tabindex="-1" aria-busy="true"><p class="empty">Connecting to the private node…</p></div>
+</main>
+<footer class="wrap"><span>Qbit · Private regtest · Test coins have no value</span><span id="updated"></span></footer>
+</body>
+</html>

@@ -1,0 +1,7 @@
+{
+  "scope": "Build fingerprints only. No run data.",
+  "daemon_sha256": "4c3f8f9b8e0d4c8425a91bdff3dd9f3cf8d2f4dc38c5d673067aa4d57d34d1aa",
+  "source_sha256": {
+    "core/recovery-relay.mjs": "795064985f85202ed5ad7dac3f4d342598b23835ecefc839f23b30085aae0555"
+  }
+}
