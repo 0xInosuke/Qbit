@@ -571,6 +571,43 @@ test('follow closes the stale RPC client and reopens after a cookie rotation',{t
     {height:3,tip:'ab'.repeat(32),accepted:3}]);
 });
 
+test('follow recovers from a failed read and then a failed pull on the replacement relay',{timeout:3000},async t=>{
+  const control = new AbortController();
+  const events = [];
+  let attempts = 0, reports = 0;
+  const open = async ()=>{
+    const generation = ++attempts;
+    events.push('open'+generation);
+    let pulls = 0;
+    return {
+      relay:{
+        async pull() {
+          events.push('pull'+generation);
+          if (++pulls === 2 && generation === 2) throw new Error('relay unavailable');
+          return {accepted:generation};
+        },
+        async close() { events.push('close'+generation); },
+      },
+      async rpc() {
+        events.push('read'+generation);
+        if (generation === 1) throw new Error('local read failed');
+        return {blocks:10+generation,bestblockhash:String(generation).repeat(64)};
+      },
+    };
+  };
+  const signal = AbortSignal.any([control.signal,t.signal]);
+  await follow({open,interval:1,signal,report:record=>{
+    events.push(record);
+    if (++reports === 4) control.abort();
+  }});
+  assert.deepEqual(events,[
+    'open1','pull1','read1','close1',{status:'waiting for local lab'},
+    'open2','pull2','read2',{height:12,tip:'2'.repeat(64),accepted:2},
+    'pull2','close2',{status:'waiting for local lab'},
+    'open3','pull3','read3',{height:13,tip:'3'.repeat(64),accepted:3},'close3',
+  ]);
+});
+
 test('follow refuses to retry an initial identity failure',async ()=>{
   const control = new AbortController();
   let attempts = 0;
