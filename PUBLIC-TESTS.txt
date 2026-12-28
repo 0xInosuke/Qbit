@@ -1,6 +1,7 @@
 test/backup-set.test.mjs
 test/backup.test.mjs
 test/bitcoin-rules.test.mjs
+test/body-refresh.test.mjs
 test/chain.test.mjs
 test/demo-lab.test.mjs
 test/difficulty.test.mjs

@@ -1,6 +1,6 @@
 # Qbit
 
-## Public source · v0.12-dev.38
+## Public source · v0.12-dev.39
 
 This snapshot includes the private testnet source, build scripts, lab tools
 and test code. Use temporary keys and valueless test coins. The network
@@ -13,12 +13,27 @@ Python 3.11+ and a POSIX shell. From the repository root, run
 node --test --test-isolation=none --test-reporter=spec $(cat PUBLIC-TESTS.txt)
 ```
 
-The full suite also replays private run records. The original dev.38
-acceptance run passed 2,019 tests with those records present. The raw
-records remain private. The three newer JSON files in `evidence/` contain only build fingerprints for the offline wallet, relay and lab checks.
+The public list passed all 522 tests for dev.39. The full local suite
+passed 2,096 tests including replays of private run records. Those
+records stay private. The three newer JSON files in `evidence/` contain
+only build fingerprints for the offline wallet, relay and lab checks.
 The unfiltered test command and replay tools
 require the matching local archive. See the [development log](PROGRESS.md)
 and [public updates](https://github.com/blockchainjd/Qbit/issues/1).
+
+## Refresh a delayed block response · v0.12-dev.39
+
+The [opt-in relay client](core/STABILITY.md#refresh-before-the-first-body-byte)
+can cancel a stale request after the response headers arrive. In a
+three-VM comparison the receiver accepted all 16 blocks and avoided
+eight duplicate downloads. Once the first byte arrives, the receiver
+finishes the page and counts any duplicates. The default relay keeps
+its original behavior.
+
+The [first-pair wallet trial](core/P2P-BUILD.md#check-the-first-pair-of-replies)
+changes the chain tip between the first miner and wallet replies.
+The reader preserves the original receipt and waits for a consistent
+view before confirming the payment.
 
 ## Check both peers before replacing a receipt · v0.12-dev.38
 

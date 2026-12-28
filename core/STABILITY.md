@@ -10,6 +10,57 @@ The HTTP block format, legacy paired links, TLS 1.3 identities and Core validati
 
 The process reports each source separately. If a previously verified daemon restarts, the follower closes its listener, reloads the local cookie and requires the original chain, genesis, version, wallet capability and disabled P2P checks to succeed before serving again. The first startup requires a working local node. Use Ctrl+C to stop.
 
+## Refresh before the first body byte
+
+An authenticated peer may send valid headers and then stall. When another
+peer advances the local chain, the [optional client](body-refresh.mjs)
+can close the empty reply. The puller waits for queued imports to settle,
+then asks the same peer once for the suffix using the updated locator.
+The regular command above still uses the pre-header boundary.
+
+Use the existing verified offline RPC connection and pinned private link
+with the puller. The optional client reuses the transport's peer selection,
+framing checks, size limit and deadlines.
+
+```js
+import { recoveryPuller } from './core/recovery-relay.mjs';
+import { requestFreshBlocks } from './core/body-refresh.mjs';
+
+const pull = recoveryPuller({
+  rpc,
+  hosts: link.remotes,
+  fetchPage: (host, locator, signal) =>
+    requestFreshBlocks(link, host, 4719, locator, signal),
+});
+const result = await pull();
+```
+
+A queued or consumed byte commits the receiver to finishing the original
+page. A timeout, invalid response or peer failure never earns a retry.
+The first-byte control keeps the slow source paused until the receiver
+has sampled the open response when the locator changes. Reaching the
+expected block height alone can precede that observation.
+
+The two runs below need separate fresh report paths, the pinned offline
+daemon and the isolated guest tools. Both compare an initial transfer
+with a second stage that refreshes a stale request after headers.
+
+```sh
+python3 -B lab/body_trial.py "$VM_TOOLS" "$QBIT_OFFLINE" body.json
+python3 -B lab/body_trial.py "$VM_TOOLS" "$QBIT_OFFLINE" partial.json --partial
+```
+
+| Initial response from the slow peer | Blocks received | Accepted | Repeated | JSON body bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Original client, headers only at tip change | 24 | 16 | 8 | 12,539 |
+| Optional client, one byte read at tip change | 24 | 16 | 8 | 12,539 |
+| Optional client, headers only at tip change | 16 | 16 | 0 | 8,550 |
+
+These are observations from two sets of three guests on one host. Each
+stage uses a different range of heights. The totals exclude headers,
+request traffic and TLS overhead. With the complete local records, run
+`node lab/verify-body-refresh.mjs` to replay the checks.
+
 ## Retrieve the remaining blocks from a slow peer
 
 The [longer branch trial](../lab/refresh_suffix.py) uses the authenticated

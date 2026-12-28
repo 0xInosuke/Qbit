@@ -2396,6 +2396,45 @@ Run `node lab/verify-return-moving.mjs` to check the
 saved runs offline. This fixture
 uses fixed regtest heights and amounts. All VM links use mutual TLS.
 
+## Check the first pair of replies
+
+The [first-pair trial](../lab/first_trial.py) advances the miner from
+height 114 to 115 as soon as the reader requests its **first** locked
+wallet observation. The miner has already answered at 114. The reader
+must exit with code 79 after exactly two replies. It must preserve the
+receipt without acknowledging confirmation or asking for a second pair.
+
+A new reader checks two matching pairs at 115. It records inclusion at
+113 exactly once. At 116 a separate reader reuses the receipt. The
+ledger must show one 2.5 test QBIT debit and one 2,910-satoshi fee.
+The pending controls end at 112 with exit code 77 and no receipt change.
+
+Use the pinned private P2P build on an isolated host. Choose a fresh
+output directory. The harness explicitly reannounces the original signed
+return after the miner loses its volatile pool.
+
+```bash
+(
+  set -eu
+  umask 077
+  mkdir first-trials
+  for fork in A C; do
+    side=${fork,,}
+    python3 -B lab/first_trial.py "$QBIT_P2P" "first-trials/fork-$side-proc.json" --fork "$fork"
+    python3 -B lab/first_trial.py "$QBIT_P2P" "first-trials/control-$side-proc.json" --fork "$fork" --control
+    if [[ -n ${VM_TOOLS:-} ]]; then
+      python3 -B lab/first_trial.py "$QBIT_P2P" "first-trials/fork-$side-vm.json" --fork "$fork" --vm-tools "$VM_TOOLS"
+    fi
+  done
+)
+```
+
+With the historical replay archive available, run
+`node lab/verify-return-first.mjs --reports first-trials`. Add
+`--process-only` if the VM runs were omitted. The verifier checks both
+competing miners and distinguishes this schedule from the second-pair
+exercise below.
+
 ## Mine between the miner and wallet replies
 
 The [split trial](../lab/split_trial.py) starts the reader at height
