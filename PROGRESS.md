@@ -314,7 +314,7 @@ The entries below describe the results and scope of each run at the time. Local 
 
 ## 2026-12-23, 11:03 Singapore time · v0.12-dev.1 independent ML-DSA-65 verification
 
-- The [interoperability lab](core/ML-DSA-INTEROP.md) checks 226 public verdicts with Node. OpenJDK 25 independently matched 197 fixed-size empty-context cases and verified a fresh two-input Node payment. The Core header accepted all three new witnesses and rejected both controls.
+- The [interoperability lab](core/ML-DSA-INTEROP.md) checks [226 public verdicts](test-support/ml-dsa-65/README.md) with Node. OpenJDK 25 independently matched 197 fixed-size empty-context cases and verified a fresh two-input Node payment. The Core header accepted all three new witnesses and rejected both controls.
 - In the three-process trial, A paid 7 test QBIT to a disposable Java key. Java signed the confirmed output. B mined the second payment at 103 after C saw it in the pool. C received 6.9999 test QBIT. In a separate same-host three-VM run using native wallets, the sender restarted during a reorganization and caught up at 105.
 - All 877 Node tests and 36 offline verifiers passed. Reimporting the public data and license reproduced all six files byte for byte. No changes to consensus, wallet signing defaults, network guards, binaries or distribution.
 - At 11:01:32 the independent v0.8 relay recorded 42,300.28 seconds on attempt two, with 70 outages, 70 blocks received and zero duplicates over the measured interval. Both endurance targets remain open. No cross-host or audit claims.
@@ -473,7 +473,7 @@ The entries below describe the results and scope of each run at the time. Local 
 
 ## 2026-12-23, 02:16 Singapore time · v0.11-dev.6 viewer refactor
 
-- Extracted the loopback listener, RPC transport, option parsing and disposable lab setup used by the native explorer and wallet. Each viewer retains its own query and permission checks, rendering and mining schedule. See the [source guide](README.md#source-guide).
+- Extracted the loopback listener, RPC transport, option parsing and disposable lab setup used by the native explorer and wallet. Each viewer retains its own query and permission checks, rendering and mining schedule. See the [source guide](https://github.com/blockchainjd/Qbit/blob/304c3d2bf1f19132742bb1afa1d82893ad153e81/README.md#source-guide).
 - Verification records 547 passing Node tests, 20 unmodified reader tests from the parent commit, 12 live local checks and two headless Chromium runs. The 20 compatibility checks overlap with the full suite. The wallet and explorer both followed confirmation, rollback and reconfirmation.
 - This maintenance snapshot keeps the existing commands, private network scope and daemon builds. No consensus or distribution changes. No new VM run or additional stability checkpoint is claimed. The next feature remains read-only payment tracking by reviewed transaction ID.
 
@@ -607,7 +607,7 @@ The [native wallet](core/WALLET.md) runs inside the patched Bitcoin Core 32.1 no
 
 ## 2026-12-22, 16:00 Singapore time · Qbit Explorer v0.7
 
-Run `npm run explorer` and open [the standalone explorer](http://127.0.0.1:3718/). The [quick start](README.md#quick-start--qbit-explorer) covers the demo, the read-only file viewer and restart options. The consensus code, ledger format and older three-node lab are unchanged.
+Run `npm run explorer` and open [the standalone explorer](http://127.0.0.1:3718/). The [quick start](https://github.com/blockchainjd/Qbit/blob/304c3d2bf1f19132742bb1afa1d82893ad153e81/README.md#quick-start--qbit-explorer) covers the demo, the read-only file viewer and restart options. The consensus code, ledger format and older three-node lab are unchanged.
 
 - The demo runs Qbit proof of work about every 10 seconds, with automatic signed test payments, a pause switch and a manual mining button. The hosted preview suspends mining after a minute without a viewer and resumes on the next visit. Local demos keep running until paused, stopped or capped.
 - The visible page polls every 1.5 seconds. Height, full block hash, transaction ID and checksummed address lookups share one index. Appending blocks updates it incrementally. A verified replacement fork rebuilds it to drop orphaned results. Confirmed balances include rewards and exclude spent outputs. Transfer amounts exclude change.
