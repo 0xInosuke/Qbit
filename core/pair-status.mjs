@@ -1,4 +1,4 @@
-// Read-only local evidence for the two-transaction native Qbit fixture.
+// Read-only local evidence for the two-transaction native QBIT fixture.
 import { createHash } from 'node:crypto';
 import { closeSync, constants, fstatSync, openSync, readFileSync } from 'node:fs';
 import { request } from 'node:http';
@@ -12,7 +12,7 @@ const sha = bytes=>createHash('sha256').update(bytes).digest();
 const hash = bytes=>sha(sha(bytes)).reverse().toString('hex');
 const local = x=>typeof x === 'string' && /^127\.0\.0\.1:[1-9]\d{0,4}$/.test(x) && +x.split(':')[1]<=65535;
 function check(ok) {
-  if (!ok) throw new Error('Invalid or inconclusive Qbit pair observation');
+  if (!ok) throw new Error('Invalid or inconclusive QBIT pair observation');
 }
 
 async function chainState(rpc) {
@@ -138,7 +138,7 @@ export async function pairStatus(rpc,parentId,childId,options={}) {
 
 const reads = new Set(['getnetworkinfo','getpeerinfo','getblockchaininfo','getblockhash','getblock',
   'getmempoolinfo','getmempoolentry','getrawtransaction']);
-const usage = `Qbit private regtest only. Read pending or mined pair evidence.
+const usage = `QBIT private regtest only. Read pending or mined pair evidence.
 node core/pair-status.mjs --datadir DIR --rpcport PORT [--block HASH] PARENT_ID CHILD_ID
 
 Use a dedicated absolute path and its local loopback RPC port.

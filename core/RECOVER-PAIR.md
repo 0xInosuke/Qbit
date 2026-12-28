@@ -20,7 +20,7 @@ node core/pair-cli.mjs --datadir "$DATA" --rpcport "$PORT" --confirm recover sen
 
 The equivalent API is `recoverPair(rpc, senderName, receiverName, parentId, childId, {confirm:true})` from `core/recover-pair.mjs`. Omit the options for preview. The trusted RPC adapter must support named wallet calls through `rpc.wallet(name)`.
 
-- The sender's outgoing payment must already be in the pool. It spends one confirmed wallet input and has two Qbit outputs including change. The child must spend the payment output and credit one receiver-owned output. Other descendants, conflicts, replacements and confirmed records are refused.
+- The sender's outgoing payment must already be in the pool. It spends one confirmed wallet input and has two QBIT outputs including change. The child must spend the payment output and credit one receiver-owned output. Other descendants, conflicts, replacements and confirmed records are refused.
 - The preview checks the recorded IDs and bytes, ownership, unspent input and fees. For a missing child, the daemon checks admission with `testmempoolaccept`. Explicit confirmation repeats the checks, asks Core to accept the saved child locally and checks the resulting pair. It never signs a replacement or submits the parent.
 - `submitted` is true after verified local admission. `alreadyPresent` is true when the complete pair was observed without submitting. A repeated request on the intact pair makes no new submission. The RPC sequence is not atomic. If a call fails, inspect the wallet and pool again before retrying. Network delivery and block confirmation are separate operations.
 

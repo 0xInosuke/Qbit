@@ -1,4 +1,4 @@
-# Review a Qbit payment before signing
+# Review a QBIT payment before signing
 
 Use the dedicated **qbitd-review** binary for this experiment. The wallet can show the exact inputs, recipient, amount, transaction ID, fee and change while locked. A later confirmation must match the same plan on the same active chain tip. This experiment is confined to private, disconnected regtest with disposable test QBIT.
 
@@ -88,7 +88,7 @@ The terminal validates the reported prevouts against the current chain, reconstr
 
 The client repeats its checks after passphrase entry and before unlocking. Under the wallet lock the [review profile](qbit-review-32.1.patch) recomputes the proposed transaction before signing. It checks the inputs and active tip before and after signing, verifies the signed size, fee and ID, then reserves change and uses Core's existing wallet submission path. The wallet lock does not lock the chain or mempool. A change after the final check can still affect mining or acceptance. The transaction cannot silently substitute a different plan. A simultaneous rollback to identical state is outside this protection.
 
-The terminal assumes the default lab dust policy and standard Qbit scripts. It refuses replies outside that model. There is no wall-clock expiry, durable payment journal or automatic retry. The review flow is separate from the existing networked P2P experiments. See the acceptance evidence.
+The terminal assumes the default lab dust policy and standard QBIT scripts. It refuses replies outside that model. There is no wall-clock expiry, durable payment journal or automatic retry. The review flow is separate from the existing networked P2P experiments. See the acceptance evidence.
 
 ## Build and reproduce
 

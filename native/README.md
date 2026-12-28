@@ -1,6 +1,6 @@
-# Qbit native block explorer
+# QBIT native block explorer
 
-Watch a private Qbit Core 32.1 regtest node produce blocks and follow payments from the mempool into the active chain. Use disposable test coins only. Run all commands from the extracted `Qbit/` directory or repository root with Node.js 24.8+ and native ML-DSA-65 support. No npm installation is needed.
+Watch a private QBIT Core 32.1 regtest node produce blocks and follow payments from the mempool into the active chain. Use disposable test coins only. Run all commands from the extracted `Qbit/` directory or repository root with Node.js 24.8+ and native ML-DSA-65 support. No npm installation is needed.
 
 ## Watch a payment
 

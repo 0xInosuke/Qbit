@@ -34,7 +34,7 @@ A successful call means Core acknowledged both local requests. Check the same ID
 
 ## Scope and failure handling
 
-The helper requires the synchronized Qbit Core 32.1 regression profile and at least one negotiated loopback peer accepting transaction relay. The local mempool must contain exactly this dependency graph for the selected transactions. Unrelated transactions may coexist.
+The helper requires the synchronized QBIT Core 32.1 regression profile and at least one negotiated loopback peer accepting transaction relay. The local mempool must contain exactly this dependency graph for the selected transactions. Unrelated transactions may coexist.
 
 - The version 2 parent spends one confirmed native output and creates two native outputs. The child spends exactly one of those outputs and creates a single native output. Neither transaction may have any additional unconfirmed ancestors or descendants.
 - Each input must have the default ML-DSA-65 witness layout and a public key matching the previous output commitment. The helper checks the serialized bytes, transaction and witness IDs, weights, dependency metadata and fees. Core performs consensus and signature validation.

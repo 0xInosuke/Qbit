@@ -1,8 +1,8 @@
-# Qbit native wallet lab
+# QBIT native wallet lab
 
-This private experiment adds an ML-DSA-65 wallet to the Qbit fork of Bitcoin Core 32.1. The node creates keys, recognizes payments, selects confirmed outputs, computes fees, signs and submits transactions. The terminal client talks to the node over loopback. It never receives a private key.
+This private experiment adds an ML-DSA-65 wallet to the QBIT fork of Bitcoin Core 32.1. The node creates keys, recognizes payments, selects confirmed outputs, computes fees, signs and submits transactions. The terminal client talks to the node over loopback. It never receives a private key.
 
-**Disposable test coins only.** Use a new data directory, a unique test passphrase and the matching Qbit binaries. Never use a Bitcoin wallet, recovery phrase, live node or BTC address. There is no allocation, exchange or public network.
+**Disposable test coins only.** Use a new data directory, a unique test passphrase and the matching QBIT binaries. Never use a Bitcoin wallet, recovery phrase, live node or BTC address. There is no allocation, exchange or public network.
 
 For a payment tied to the exact reviewed inputs, fee, change and block hash, use the [disconnected review profile](PAYMENT-REVIEW.md). The browser stays read-only.
 
@@ -84,7 +84,7 @@ For wallets with saved requests, use the [complete backup and recovery guide](..
 | --- | --- |
 | `getnewqbitaddress [label]` | Issue an address from an unlocked, encrypted blank descriptor wallet. |
 | `getqbitbalance` | Report confirmed spendable, immature, mempool and frozen amounts in test coins, plus reserve and signing lock state. |
-| `sendqbit address amount fee_rate [dry_run]` | Spend confirmed Qbit inputs to a single Qbit destination. Use an exact decimal coin amount and a positive integer fee rate in sat/vB. Pass `true` to preview. |
+| `sendqbit address amount fee_rate [dry_run]` | Spend confirmed QBIT inputs to a single QBIT destination. Use an exact decimal coin amount and a positive integer fee rate in sat/vB. Pass `true` to preview. |
 
 The Bitcoin Core wallet tracks native scripts through inactive public descriptors. Standard `getbalances`, `listunspent`, `lockunspent`, `walletpassphrasechange`, `exportwatchonlywallet`, `backupwallet` and `restorewallet` are exercised by the integration checks. The custom spend path selects larger confirmed inputs first and uses SIGHASH_DEFAULT. A remainder too small for a standard output becomes part of the fee. Standard `sendtoaddress`, descriptor-only recovery, PSBT signing, hardware devices, multisignature, seed phrases and a graphical wallet are outside this preview.
 

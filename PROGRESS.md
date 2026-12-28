@@ -1,4 +1,4 @@
-# Qbit private testnet development log
+# QBIT private testnet development log
 
 The entries below describe the results and scope of each run at the time. Local development commit IDs refer to the original Git history. The first public v0.6 source snapshot was published later as [fce3866](https://github.com/blockchainjd/Qbit/commit/fce3866f177abcda154fdc810f98bf7a0bd65df7). Each lab run generates fresh test wallets, signatures and tip hashes. Historical hashes here identify the original runs. Detailed records from v0.7 onward stay with the private test runs. This public log summarizes those results.
 
@@ -486,7 +486,7 @@ The entries below describe the results and scope of each run at the time. Local 
 
 ## 2026-12-23, 01:01 Singapore time · v0.11-dev.5 wallet backup freshness
 
-- Added [optional comparison against the current locked wallet](wallet/README.md#compare-with-the-current-wallet) to rehearsal and staging. Both commands check the complete public Qbit program inventory and remaining slots before accepting the recovered copy. File-only recovery stays available. Browser permissions are unchanged.
+- Added [optional comparison against the current locked wallet](wallet/README.md#compare-with-the-current-wallet) to rehearsal and staging. Both commands check the complete public QBIT program inventory and remaining slots before accepting the recovered copy. File-only recovery stays available. Browser permissions are unchanged.
 - Acceptance includes 526 passing Node tests. With an unchanged reservation directory, both commands refused a backup predating change and a second backup predating a refill with the same reserve count. A fresh restore recovered 449,997,090 satoshis of change and issued the same next address. Three processes and three Linux VMs on one host separately verified that receiving, restoring and reorganizing a payment preserved all 16 public programs and 14 remaining slots.
 - At 00:58:33 the second long run had reached 6,120.57 seconds with 11 cycles. Between the first and latest samples there were 572 rounds and no duplicate downloads. The interrupted first run remains separate. The 24-hour and 72-hour checks are pending.
 - Next, help users review a payment before sending. Bind the terminal confirmation to the intended destination, amount, inputs, fee and change. Reject stale previews after a conflicting spend or a reorganization, check that cancellation consumes no address and keep all signing in the terminal workflow. Continue observing the existing long run.
@@ -531,7 +531,7 @@ The entries below describe the results and scope of each run at the time. Local 
 ## 2026-12-22, 22:05 Singapore time · v0.9-dev.5 reconnection timing
 
 - Added a [read-only watch](core/WATCH-PAIR.md) and a bounded automatic retry in the disposable lab controller. Both original signed transactions must be visible on B before it can mine. A complete pair skips the retry. A changed tip, changed peer, inconclusive watch or failed RPC aborts the trial.
-- Two three-process and two three-VM trials used separate immediate and delayed policies. None of the four 15-second Qbit watches observed an automatic return. Across both policies all eight recoveries used one requested relay from C or A. Each recovery carried 10,813 transaction bytes. Each run ended with one 7 test QBIT credit at height 102, a verified chain and matching UTXO hashes on all nodes. The three guests shared one host.
+- Two three-process and two three-VM trials used separate immediate and delayed policies. None of the four 15-second QBIT watches observed an automatic return. Across both policies all eight recoveries used one requested relay from C or A. Each recovery carried 10,813 transaction bytes. Each run ended with one 7 test QBIT credit at height 102, a verified chain and matching UTXO hashes on all nodes. The three guests shared one host.
 - The ordinary Taproot control also saw two empty 15-second windows and recovered after explicit relay. The same patched daemon ran all three processes. This does not establish upstream parity or exclude a later native rebroadcast. Neither daemon nor wallet defaults changed.
 - Repeated a separate process and VM fork from confirmation at 102 through rollback at 103 and reconfirmation at 104. Loopback restrictions, encrypted wallet restoration and offline process interruptions passed. 369 Node tests passed, up from 291.
 - The new [continuity reader](lab/SOAK-CONTINUITY.md) matched the live v0.8 supervisor. At 22:03:46 Singapore time, 79 samples covered 4,680.28 seconds since start, eight recoveries and height 110. Resource deltas showed no repeated block between samples. Both 24-hour and 72-hour milestones remain open.
@@ -578,7 +578,7 @@ The entries below describe the results and scope of each run at the time. Local 
 
 ## 2026-12-22, 20:05 Singapore time · Native private block relay
 
-Starting from the native wallet, the [private relay](core/NETWORK.md) connects one to four pinned peers per node. It supports existing paired and mesh credentials. Each node validates bounded pages of confirmed blocks through the local Qbit Core 32.1 daemon. P2P stays disabled. No native consensus rules, earlier ledger files or distribution settings changed.
+Starting from the native wallet, the [private relay](core/NETWORK.md) connects one to four pinned peers per node. It supports existing paired and mesh credentials. Each node validates bounded pages of confirmed blocks through the local QBIT Core 32.1 daemon. P2P stays disabled. No native consensus rules, earlier ledger files or distribution settings changed.
 
 - Two three-VM exercises completed on one physical host. Both rejected incorrect client and server certificates and accepted the correct paired profile. C shut down at 1. A confirmed a 7 test QBIT payment to B while C was offline. B synchronized to 102. C restored its old tip before reconnecting, then accepted 101 blocks and identified 101 duplicates. The three tips, chainwork and full UTXO hashes agreed. Each VM shut down.
 - Two native processes exchanged competing branches, retained the local tip at equal work, switched at height 141 and reached 150. The relay resumed a stored branch after a restart. A separate forced-stop exercise recovered a pending payment at 101 and kept it out of the pool after confirmation at 102. Both checkpoints were flushed.
@@ -593,9 +593,9 @@ The [native wallet](core/WALLET.md) runs inside the patched Bitcoin Core 32.1 no
 - Terminal workflow covered fee preview, explicit submission, watch-only export, passphrase rotation, automatic relocking, recovery of change generated after an earlier backup and a one-output spend of that change. The client accepted only the disconnected private lab.
 - Storage checks exercised refill after the first 16 keys, refusal to load a copy with missing key data and refusal to unlock a copy with a damaged encrypted reserve key. An intact backup could issue a new address. Backups do not include unrelated keys generated in later batches. Make a fresh backup after receiving addresses or change are created.
 - 120 JavaScript tests passed. The native checks run separately. The original explorer remains a JavaScript simulation.
-- These are private tests using disposable funds. Ordinary Bitcoin signing paths remain separate. The Qbit RPCs support single-recipient key-path payments. Full wallet compatibility, graphical integration, native multi-node recovery and independent security review remain open. Coin distribution remains undecided.
+- These are private tests using disposable funds. Ordinary Bitcoin signing paths remain separate. The QBIT RPCs support single-recipient key-path payments. Full wallet compatibility, graphical integration, native multi-node recovery and independent security review remain open. Coin distribution remains undecided.
 
-## 2026-12-22, 16:40 Singapore time · Qbit Core engineering preview
+## 2026-12-22, 16:40 Singapore time · QBIT Core engineering preview
 
 **First develop the protocol. Distribution is undecided.** Earlier allocation proposals remain discussion drafts. No BTC snapshot, entitlement, extra allocation, merged mining or launch configuration has been implemented.
 
@@ -605,11 +605,11 @@ The [native wallet](core/WALLET.md) runs inside the patched Bitcoin Core 32.1 no
 - 120 JavaScript tests passed, including the earlier demo suite. These are separate from the compiled and RPC checks. The historical v0.7 explorer still reads its own ledger format.
 - ML-DSA-65 is enforced on the experimental witness-v2 key path only. The external signer is separate from the native Core wallet. Legacy signatures remain available. This preview has no live public chain or native multi-peer verification, no upstream-wide compatibility result and no independent security audit. Next steps include wallet integration and independent private peer recovery tests.
 
-## 2026-12-22, 16:00 Singapore time · Qbit Explorer v0.7
+## 2026-12-22, 16:00 Singapore time · QBIT Explorer v0.7
 
 Run `npm run explorer` and open [the standalone explorer](http://127.0.0.1:3718/). The [quick start](https://github.com/blockchainjd/Qbit/blob/304c3d2bf1f19132742bb1afa1d82893ad153e81/README.md#quick-start--qbit-explorer) covers the demo, the read-only file viewer and restart options. The consensus code, ledger format and older three-node lab are unchanged.
 
-- The demo runs Qbit proof of work about every 10 seconds, with automatic signed test payments, a pause switch and a manual mining button. The hosted preview suspends mining after a minute without a viewer and resumes on the next visit. Local demos keep running until paused, stopped or capped.
+- The demo runs QBIT proof of work about every 10 seconds, with automatic signed test payments, a pause switch and a manual mining button. The hosted preview suspends mining after a minute without a viewer and resumes on the next visit. Local demos keep running until paused, stopped or capped.
 - The visible page polls every 1.5 seconds. Height, full block hash, transaction ID and checksummed address lookups share one index. Appending blocks updates it incrementally. A verified replacement fork rebuilds it to drop orphaned results. Confirmed balances include rewards and exclude spent outputs. Transfer amounts exclude change.
 - 109 tests passed on Node.js 24.22.3. All 91 earlier tests and 18 new explorer tests passed with no failures or skips. The new tests include timer control, query accuracy, file updates, checkpoint recovery, fork replacement and invalid inputs.
 - Chromium checks covered 320, 375, 390, 768, 1024 and 1440 pixel widths. A separate preview check observed an automatic height increase from 10 to 11. The first three blocks plus genesis matched the initial ledger, the saved checkpoint matched the export and the address balance matched independent ledger replay.
@@ -617,7 +617,7 @@ Run `npm run explorer` and open [the standalone explorer](http://127.0.0.1:3718/
 
 ## 2026-12-22, 15:00 Singapore time · English edition
 
-Qbit v0.6 now uses English throughout the web demo, offline wallet, node commands, validation messages, test assertions, setup guides and acceptance report. The network identifier, transaction encoding, block format and consensus rules are unchanged. The [original example ledger](example.json) still verifies at height 2 with a supply of 100 Q.
+QBIT v0.6 now uses English throughout the web demo, offline wallet, node commands, validation messages, test assertions, setup guides and acceptance report. The network identifier, transaction encoding, block format and consensus rules are unchanged. The [original example ledger](example.json) still verifies at height 2 with a supply of 100 Q.
 
 - All [91 regression tests](evidence/v0.6/regression.txt) passed on Node.js 24.22.3 with no failures or skips. Chromium checks covered five viewport widths, transaction relay from multiple peers, disconnects, reconnection, a fork and requeuing a payment.
 - We reran the [three-node recovery drill](evidence/v0.6/mesh.json) and the two-node [relay](evidence/v0.6/relay.json), [partition](evidence/v0.6/basic.json) and [difficulty adjustment](evidence/v0.6/retarget.json) drills with the English sources. All four passed. The three VMs agreed at height 3 with cumulative work of 12,288, balances of 43, 57 and 50 Q, and empty mempools. They shared one physical host. The drill used a clean shutdown.
@@ -625,7 +625,7 @@ Qbit v0.6 now uses English throughout the web demo, offline wallet, node command
 
 ## 2026-12-22, 14:00 Singapore time
 
-**Qbit v0.6 demonstrated three-node private networking, payment confirmation while one node was offline and catch-up on its return.** The baseline was `f6c27e7`. Local commit `a3f70e0` contains the code and original acceptance records. See the [acceptance report](plan.html).
+**QBIT v0.6 demonstrated three-node private networking, payment confirmation while one node was offline and catch-up on its return.** The baseline was `f6c27e7`. Local commit `a3f70e0` contains the code and original acceptance records. See the [acceptance report](plan.html).
 
 ### Changes and verification
 
@@ -646,7 +646,7 @@ The next priority was ledger and mempool recovery after an abnormal exit. Interr
 
 ## 2026-12-22, afternoon in Singapore
 
-**Qbit v0.5 completed the private sync and transaction relay upgrade.** The v0.4 baseline was `23e847b`. Commit `4517d02` contains the code and test records for this round. The [acceptance report](plan.html) tracked upgrade checks separately from the ten original v0.4 functional checks recorded below.
+**QBIT v0.5 completed the private sync and transaction relay upgrade.** The v0.4 baseline was `23e847b`. Commit `4517d02` contains the code and test records for this round. The [acceptance report](plan.html) tracked upgrade checks separately from the ten original v0.4 functional checks recorded below.
 
 ### Changes
 
@@ -677,7 +677,7 @@ The network used only valueless test coins. ML-DSA-65 protected transaction sign
 
 ## 2026-12-22, early morning in Singapore
 
-**Qbit v0.4 passed all 10 functional checks on the private two-node testnet, taking progress from 70% to 100%.** The [acceptance checklist](plan.html) weighted each item equally. The implementation commit was `94d9404`.
+**QBIT v0.4 passed all 10 functional checks on the private two-node testnet, taking progress from 70% to 100%.** The [acceptance checklist](plan.html) weighted each item equally. The implementation commit was `94d9404`.
 
 ### 08 Mempool
 

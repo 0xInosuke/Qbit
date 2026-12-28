@@ -1,4 +1,4 @@
-// Isolated Bitcoin Core integration check. Run explicitly with the Qbit binary.
+// Isolated Bitcoin Core integration check. Run explicitly with the QBIT binary.
 // Keys exist only in this process. All RPC calls use a fresh local data directory.
 import assert from 'node:assert/strict';
 import { keyPathScript, signPayment } from './keypath.mjs';
@@ -134,7 +134,7 @@ function checkStartupGuards(binary) {
       });
       if (child.error) throw child.error;
       assert.equal(child.status,1,name+' must fail at startup');
-      assert.ok(child.stderr.includes('Qbit lab requires'),name+' must fail the Qbit startup guard');
+      assert.ok(child.stderr.includes('Qbit lab requires'),name+' must fail the QBIT startup guard');
       if ('data' in override) assert.deepEqual(readdirSync(dir),[],'No fallback data directory may be created');
     } finally {
       rmSync(dir,{recursive:true,force:true});
@@ -237,7 +237,7 @@ async function exercise(rpc) {
   const payer = wallet();
   const recipient = wallet();
   const {address} = await rpc('decodescript',payer.script.toString('hex'));
-  assert.match(address,/^qbcrt1z/,'Expected the private Qbit regtest address prefix');
+  assert.match(address,/^qbcrt1z/,'Expected the private QBIT regtest address prefix');
   const generate = n => rpc('generatetoaddress',n,address);
   const inspect = async tx => (await rpc('testmempoolaccept',[tx]))[0];
   const [first] = await generate(1);
@@ -331,7 +331,7 @@ async function exercise(rpc) {
   });
   await generate(48);
   const stats = await rpc('getblockstats',150,['subsidy']);
-  assert.equal(stats.subsidy,SUBSIDY,'Stock regtest would halve at 150. Qbit follows the mainnet interval.');
+  assert.equal(stats.subsidy,SUBSIDY,'Stock regtest would halve at 150. QBIT follows the mainnet interval.');
   assert.equal(await rpc('getblockcount'),150);
   return {
     txid, combinedId, shallow, rewardId:reward.txid, tip:await rpc('getbestblockhash'), address, genesis, invalidCases:Object.keys(invalid),

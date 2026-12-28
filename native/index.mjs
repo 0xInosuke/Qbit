@@ -1,4 +1,4 @@
-// Read-only, memory-bounded index for a trusted local Core 32.1 Qbit regtest.
+// Read-only, memory-bounded index for a trusted local Core 32.1 QBIT regtest.
 // Core validates the ledger. Retain only the public fields needed by the UI.
 const GENESIS = '0f9188f13cb7b2c71f2a335e3a4fc328bf5beb436012afca590b1a11466e2206';
 const MAX_HEIGHT=4095, MAX_TX=20000, MAX_IO=100000, MAX_POOL=1000, PAGE=12;

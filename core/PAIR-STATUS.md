@@ -1,6 +1,6 @@
-# Observe a Qbit transaction pair
+# Observe a QBIT transaction pair
 
-Use this read-only tool on a synchronized, trusted Qbit Core 32.1 regression node. It checks the two-transaction [parent and child fixture](RELAY-PAIR.md) without loading a wallet or requesting relay. It can run on the miner or another local observer. Limit use to an isolated private lab with disposable test coins.
+Use this read-only tool on a synchronized, trusted QBIT Core 32.1 regression node. It checks the two-transaction [parent and child fixture](RELAY-PAIR.md) without loading a wallet or requesting relay. It can run on the miner or another local observer. Limit use to an isolated private lab with disposable test coins.
 
 ## Check the local mempool
 

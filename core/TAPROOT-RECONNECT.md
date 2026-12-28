@@ -1,6 +1,6 @@
 # Taproot reconnect control
 
-Run this local test with Node 24 and a trusted build of the restricted Qbit 32.1 P2P daemon.
+Run this local test with Node 24 and a trusted build of the restricted QBIT 32.1 P2P daemon.
 
 ```sh
 node core/check-taproot-reconnect.mjs /absolute/path/to/qbitd-p2p
@@ -12,4 +12,4 @@ C reconnects alone in the first trial and A alone in the second. Each trial samp
 
 B then mines block 102. All nodes must agree on transaction order, signed bytes and the UTXO hash. C must show a single confirmed receipt of seven test coins. Success prints JSON after clean shutdown. Signed bytes, private keys and credentials are omitted.
 
-The timestamps describe polling observations. A transaction absent in this short window may arrive later. Explicit relay reveals transaction interest to a peer. This control uses the same patched daemon as the Qbit experiment. It does not test an independent upstream Bitcoin build, separate machines or a power failure.
+The timestamps describe polling observations. A transaction absent in this short window may arrive later. Explicit relay reveals transaction interest to a peer. This control uses the same patched daemon as the QBIT experiment. It does not test an independent upstream Bitcoin build, separate machines or a power failure.

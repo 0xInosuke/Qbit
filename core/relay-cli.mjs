@@ -9,7 +9,7 @@ import { loadLink } from '../link.mjs';
 import { startPrivateRelay } from './private-relay.mjs';
 import { MAX_REPLY } from './relay-transport.mjs';
 
-const usage = `Qbit private block relay for an isolated native lab
+const usage = `QBIT private block relay for an isolated native lab
 node core/relay-cli.mjs --datadir DIR --link DIR [--rpcport 18443] [--port 4719] [--interval 10]
 
 Use one host's preconfigured TLS directory. RPC is restricted to 127.0.0.1.

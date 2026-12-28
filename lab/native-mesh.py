@@ -1,4 +1,4 @@
-"""Native Qbit regtest: three private Linux VMs with a real wallet payment."""
+"""Native QBIT regtest: three private Linux VMs with a real wallet payment."""
 import argparse
 import contextlib
 import datetime

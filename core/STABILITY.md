@@ -1,4 +1,4 @@
-# Qbit v0.8 development build · Recovery and sustained operation
+# QBIT v0.8 development build · Recovery and sustained operation
 
 This is a private regtest checkpoint. Use the same offline `qbitd-lab` and pinned link directories as in the [network setup](NETWORK.md#connect-the-lab). Start this process in place of the original relay on each host.
 

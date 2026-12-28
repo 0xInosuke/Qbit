@@ -71,7 +71,7 @@ if (import.meta.main) {
     const cleanup = () => task.then(app => app.close()).catch(() => { process.exitCode = 1; });
     for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, cleanup);
     const app = await task;
-    console.log('Private Qbit explorer at ' + app.url);
+    console.log('Private QBIT explorer at ' + app.url);
     console.log('Follow the test payment at ' + app.url + '/#q=' + app.txid);
     console.log('One block every ' + settings.seconds + ' seconds up to height 4095. Press Ctrl+C to remove the test data.');
   } catch {

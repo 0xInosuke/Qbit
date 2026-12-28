@@ -124,7 +124,7 @@ test('a deferred request reserves the first retry and dispatches once on a fresh
 test('a rejected preview never arms a deferred dispatch even when the wallet later recovers', async () => {
   const { sender, sent, state } = recoveredSender();
   state.tx.trusted = false;
-  await assert.rejects(sender.defer(), /pending native Qbit wallet payment/);
+  await assert.rejects(sender.defer(), /pending native QBIT wallet payment/);
   state.tx.trusted = true;
   const next = { replaced: true, async unsent() {} };
   await assert.rejects(sender.release(next), assert.AssertionError);
@@ -352,7 +352,7 @@ async function refusal(mutations) {
   }
 }
 
-test('reannounce requires the active Qbit lab and a negotiated loopback transaction peer',async ()=>{
+test('reannounce requires the active QBIT lab and a negotiated loopback transaction peer',async ()=>{
   await refusal([
     s=>s.genesis=other, s=>s.chain.chain='main', s=>s.net.version=310000, s=>s.net.networkactive=false,
     s=>s.chain.pruned=true, s=>s.chain.initialblockdownload=true, s=>s.net.connections=0,

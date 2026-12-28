@@ -1,4 +1,4 @@
-# Set up the isolated Qbit test environment
+# Set up the isolated QBIT test environment
 
 Run two or three independent Linux virtual machines (VMs) on one x86_64 computer. Each guest has its own kernel, boot ID, memory, virtual network interface and ext4 test disk. QEMU uses TCG software emulation. It requires no KVM, administrator privileges, TAP interfaces or public ports. All guests share one physical host, so these tests do not cover failures of racks, physical switches or the host itself.
 

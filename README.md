@@ -1,6 +1,6 @@
-# Qbit
+# QBIT
 
-Qbit is an experimental project exploring post-quantum payments on a
+QBIT is an experimental project exploring post-quantum payments on a
 private Bitcoin-style regression chain. It tests ML-DSA-65 signatures
 with Bitcoin Core 32.1 block validation, transaction relay and wallet recovery.
 

@@ -80,7 +80,7 @@ if (import.meta.main) {
   try {
     const { datadir, rpcport, port } = options(process.argv.slice(2));
     const app = await startExplorer({ rpc: createReader({ datadir, port: rpcport }), port });
-    console.log('Qbit private explorer at ' + app.url);
+    console.log('QBIT private explorer at ' + app.url);
     for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => app.close());
   } catch {
     console.error('Cannot start. Use node native/server.mjs --datadir /absolute/private/dir --rpcport PORT [--port 4848]');

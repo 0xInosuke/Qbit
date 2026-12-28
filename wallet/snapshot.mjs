@@ -1,4 +1,4 @@
-// Project a trusted Qbit Core wallet onto a small, read-only browser view.
+// Project a trusted QBIT Core wallet onto a small, read-only browser view.
 // Amounts are native wallet inventory. Never infer them by summing receipts.
 import { isDeepStrictEqual } from 'node:util';
 

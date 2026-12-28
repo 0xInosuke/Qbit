@@ -11,7 +11,7 @@ import { readPaymentReview } from '../wallet/payment-review.mjs';
 import { createSet } from '../wallet/backup-set.mjs';
 import { checkDestination, saveBackup } from '../wallet/request-backup.mjs';
 
-const HELP = `Qbit Core wallet • isolated regtest only, no real funds
+const HELP = `QBIT Core wallet • isolated regtest only, no real funds
 node core/wallet-cli.mjs --datadir DIR [--rpcport PORT] COMMAND WALLET [ARGS]
 
   create  NAME                                      Create an encrypted blank wallet
@@ -320,7 +320,7 @@ async function main() {
     const [address,blocks] = args;
     const target = await wallet('getaddressinfo',address);
     check(target?.ismine === true && /^5220[0-9a-f]{64}$/.test(target.scriptPubKey),
-      'Mine only to a Qbit address owned by this wallet.');
+      'Mine only to a QBIT address owned by this wallet.');
     const hashes = await rpc('generatetoaddress',blocks,address);
     await rpc('syncwithvalidationinterfacequeue');
     const height = await rpc('getblockcount');
@@ -329,7 +329,7 @@ async function main() {
   }
   if (command === 'preview' || command === 'send') {
     const address = await rpc('validateaddress',args[0]);
-    check(address?.isvalid === true && /^5220[0-9a-f]{64}$/.test(address.scriptPubKey), 'Invalid Qbit lab recipient.');
+    check(address?.isvalid === true && /^5220[0-9a-f]{64}$/.test(address.scriptPubKey), 'Invalid QBIT lab recipient.');
     const preview = command === 'preview';
     const {sent,txid,inputs,vsize,fee,change} = await unlocked(wallet,() => wallet('sendqbit',...args,preview));
     check(sent === !preview && [inputs,vsize,fee,change].every(Number.isFinite) &&

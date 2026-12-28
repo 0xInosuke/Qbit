@@ -35,7 +35,7 @@ test('Offline signing rejects duplicate outpoints, invalid amounts and unintende
   assert.throws(() => signPayment({...data,outputs:[]}), /nonempty/);
 });
 
-test('Offline signing rejects malformed identifiers, timings and non-Qbit outputs', () => {
+test('Offline signing rejects malformed identifiers, timings and non-QBIT outputs', () => {
   const data = fixture();
   for (const args of [{txid:'00'},{vout:0xffffffff},{sequence:0x100000000}]) {
     assert.throws(() => signPayment({...data,inputs:[{...data.inputs[0],...args}]}));

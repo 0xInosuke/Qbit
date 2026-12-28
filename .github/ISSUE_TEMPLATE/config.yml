@@ -3,6 +3,6 @@ contact_links:
   - name: Security reporting guidance
     url: https://github.com/blockchainjd/Qbit/blob/main/SECURITY.md
     about: Read how to request a private reporting channel before sharing details.
-  - name: Contributing to Qbit
+  - name: Contributing to QBIT
     url: https://github.com/blockchainjd/Qbit/blob/main/CONTRIBUTING.md
     about: Find an open task and learn how to run the public tests.

@@ -1,12 +1,12 @@
-# Qbit native private block relay
+# QBIT native private block relay
 
-Use this lab to test confirmed payments and recovery with two to five private machines. A small Node.js process exchanges raw blocks with preconfigured peers. Each local Qbit Core 32.1 node checks the blocks and chooses its active chain. Core's own P2P network stays disabled. The relay does not change consensus, monetary policy, wallet storage or distribution.
+Use this lab to test confirmed payments and recovery with two to five private machines. A small Node.js process exchanges raw blocks with preconfigured peers. Each local QBIT Core 32.1 node checks the blocks and chooses its active chain. Core's own P2P network stays disabled. The relay does not change consensus, monetary policy, wallet storage or distribution.
 
 **Use an isolated IPv4 subnet with no external route, DNS, port forwarding or public interface.** Use only new test wallets, ephemeral credentials and valueless regression coins. A private IP address by itself does not isolate a network. Keep each RPC socket on loopback and each link directory on the intended machine. Run the relay as the same trusted local user as the daemon. The cookie grants local node privileges even though the relay restricts its own RPC methods.
 
 ## Connect the lab
 
-1. Use Node.js 24.8 or later, OpenSSL and the same trusted `qbitd-lab` build on every machine. On each host start an unpruned node with the [dedicated regtest settings](WALLET.md#keep-a-local-test-wallet). Leave wallets optional. The relay refuses another chain, genesis, node version, missing Qbit wallet method or active P2P network. The separate reference binary is unsuitable.
+1. Use Node.js 24.8 or later, OpenSSL and the same trusted `qbitd-lab` build on every machine. On each host start an unpruned node with the [dedicated regtest settings](WALLET.md#keep-a-local-test-wallet). Leave wallets optional. The relay refuses another chain, genesis, node version, missing QBIT wallet method or active P2P network. The separate reference binary is unsuitable.
 2. In an offline provisioning environment, assign one RFC 1918 address per guest. Generate fresh directories with the same ordered list of addresses. The following command creates A, B and C for the three IPs in order. Use a new private directory outside the checkout.
 
    ```sh
@@ -26,7 +26,7 @@ Use this lab to test confirmed payments and recovery with two to five private ma
 
 ## What crosses the network
 
-- TLS 1.3 uses client and server authentication. Each connection must match the expected private IP and pinned leaf certificate. The certificates use conventional P-256. ML-DSA-65 applies to the experimental Qbit transaction path. Other Bitcoin signature types still exist.
+- TLS 1.3 uses client and server authentication. Each connection must match the expected private IP and pinned leaf certificate. The certificates use conventional P-256. ML-DSA-65 applies to the experimental QBIT transaction path. Other Bitcoin signature types still exist.
 - The sole request is an HTTP GET to `/qbit/v1/blocks?locator=...` with up to 64 distinct block hashes ending in the regtest genesis. Each poll offers recent hashes, more distant ancestors and an optional checkpoint for that peer. A source finds a shared active ancestor and returns its contiguous suffix. It checks that its original tip still belongs to its active chain before replying.
 - A page carries at most 128 blocks and 4,000,000 bytes of serialized block data. JSON uses lowercase hex with a 9 MiB response cap. The client bounds TCP establishment to five seconds and the full response to 60 seconds. A round runs at most one pull per peer. Downloads overlap and submissions run sequentially. One failed peer has its own entry. A subsequent round starts after the preceding one finishes and the interval elapses.
 - The receiver checks the anchor, block links, lengths and claimed final hash where applicable. It submits raw blocks to its own node. Remote heights and metadata cannot select a chain. No peer can forward arbitrary RPC methods, access a wallet or request a file. Responses omit private RPC diagnostics.
