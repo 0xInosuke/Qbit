@@ -8,7 +8,7 @@ The entries below describe the results and scope of each run at the time. Local 
 - In the [native wallet trial](core/P2P-BUILD.md#check-the-first-pair-of-replies), B answered at 114 and the locked wallet at 115 in the first pair. The reader exited after two replies and left the receipt unchanged. At 115 a new reader confirmed inclusion at 113 once. Another reused the receipt at 116. C recorded one debit and one fee. The harness explicitly reannounced the original signed payment. Fresh runs covered A and C as competing miners on loopback, both pending controls, and A in three guests. The C guest case was replayed from 24 December. The loopback guard and three-process restart at 106 also passed again.
 - The 72-hour observation ended on 27 December Singapore time. Replaying all 4,321 samples of the earlier relay confirmed 432 recoveries and zero duplicate blocks over 259,200.25 seconds. The new client has had short trials only. All guests ran on one physical host with mutually authenticated TLS. No multi-host run or new daemon build was performed.
 - Node.js 24 passed 2,096 full local tests with the private archive and 522 self-contained tests in a separate public source tree. All 76 standalone archive checks passed.
-- Next, advance the chain again during the retry. Require at most one retry per stalled peer, exact byte counts and no skipped blocks.
+- Follow-up in [v0.12-dev.40](core/STABILITY.md#a-second-advance-during-the-retry) confirmed one retry across two advances. C accepted 24 blocks and counted eight repeats in 16,813 JSON body bytes. The next check is whether an idle poll after the overlap downloads any block bodies again.
 
 ## 2026-12-24, 10:00 Singapore time · v0.12-dev.38 defer confirmation when miner and wallet see different tips
 
