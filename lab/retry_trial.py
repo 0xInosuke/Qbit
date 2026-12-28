@@ -1,4 +1,4 @@
-"""Verify one retry across two advances and the receiver's first idle poll."""
+"""Verify one retry, an idle poll and nine new blocks with two lagging sources."""
 import argparse
 import json
 from pathlib import Path
@@ -18,8 +18,8 @@ def empty_bytes(initial, source):
 
 def check_transfer(result, initial, first, second, sizes, released):
     prefix, middle, suffix = sizes
-    # Reconstruct the 9-24 body size from B's independent 9-16 and 17-24
-    # downloads. Drop the redundant JSON envelope and join the arrays.
+    # Reconstruct the 9-24 body size from the 9-16 and 17-24 pages.
+    # Drop the redundant JSON envelope and join the arrays.
     retry = middle + suffix - empty_bytes(initial, second) + 1
     require(released['cancelledBeforeBody'] is True and released['retryBytes'] == retry,
             'unexpected cancellation or retry size at A')
@@ -55,6 +55,28 @@ def check_idle(idle, initial, first, second, final):
     require(idle['sync'] == expected, 'expected one successful empty page per source')
 
 
+def check_growth(growth, initial, first, second, final, extended):
+    same(extended, growth)
+    mined, base, size = extended['mined'], extended['base'], extended['bytes']
+    require(extended['height'] == 33 and extended['pending'] == 0 and
+            extended['chainwork'] > final['chainwork'] and size > 0, 'expected a longer active chain')
+    require(len(mined) == len(set(mined)) == growth['submissions'] == 9 and
+            mined == growth['tips'] and mined[-1] == extended['tip'], 'wrong submission sequence')
+    require(base[:10] == [*reversed(mined), final['tip']] and base[-1] == initial['tip'] and
+            first['tip'] not in base and second['tip'] not in base, 'expected a sparse locator')
+    delta = dict(received=9, accepted=9, duplicate=0, staged=0)
+    attempts = [dict(source='slow', anchor=final['tip'], replyAnchor=final['tip'], bytes=size)]
+    sources = [dict(delta, host='slow', ok=True, bytes=size)]
+    for name, tip in (('prefix', first), ('middle', second)):
+        size = empty_bytes(initial, tip)
+        attempts.append(dict(source=name, anchor=base[0], replyAnchor=tip['tip'], bytes=size,
+                             locator=[base[0], tip['tip'], *base[1:]]))
+        sources.append(dict(host=name, ok=True, received=0, accepted=0, duplicate=0, staged=0, bytes=size))
+    require(growth['attempts'] == attempts, 'missing checkpoint or unexpected request')
+    require(growth['sync'] == dict(delta, sources=sources, bytes=sum(row['bytes'] for row in sources)),
+            'expected one nine-block response and two successful empty pages')
+
+
 def run(args):
     expected = json.loads((ROOT / 'evidence/v0.8/stability.json').read_bytes())['daemon_sha256']
     require(digest(args.binary) == expected, 'expected the pinned offline daemon')
@@ -81,22 +103,35 @@ def run(args):
         same(final, released)
         result = c.act('collect')
         same(final, result)
-        # Leave B at 16 until C has polled all three routes again.
+        # Keep B at 16 through both polls on the same receiver.
         before = c.act('audit')
         same(final, before)
         idle = c.act('idle')
         check_idle(idle, initial, first, second, final)
-        suffix = seed(b, second['tip'], final)
+        after = c.act('audit')
+        same(final, after)
+        require(before['verified'] is True and after['verified'] is True and
+                before['utxoHash'] == after['utxoHash'], 'idle poll changed the ledger')
+        extended = a.act('extend')
+        growth = c.act('growth')
+        check_growth(growth, initial, first, second, final, extended)
+        catchup = b.act('seed')
+        same(extended, catchup)
+        require(catchup['anchor'] == second['tip'] and catchup['accepted'] == 17 and
+                catchup['duplicate'] == catchup['staged'] == 0, 'wrong catch-up at B')
+        # Split B's 17-33 response at 24. Restore one envelope and drop the
+        # comma between the two ranges to recover the original 17-24 size.
+        suffix = catchup['bytes'] - extended['bytes'] + empty_bytes(initial, final) - 1
         check_transfer(result, initial, first, second, (prefix, middle, suffix), released)
         audits = [guest.act('audit') for guest in guests]
-        require(result['boot'] == before['boot'] == idle['boot'] == audits[-1]['boot'],
+        require(all(row['boot'] == result['boot'] for row in (before, idle, after, growth, audits[-1])),
                 'receiver restarted between pulls')
-        for row in [before, *audits]:
-            same(final, row)
+        for row in audits:
+            same(extended, row)
             require(row['verified'] is True and row['utxoHash'] == audits[0]['utxoHash'],
                     'active ledger verification failed')
         for guest in reversed(guests):
-            same(final, guest.act('halt'))
+            same(extended, guest.act('halt'))
 
 
 if __name__ == '__main__':

@@ -8,7 +8,7 @@ import { createInterface } from 'node:readline';
 import { loadLink } from '../link.mjs';
 import { start } from '../core/test-core.mjs';
 import { relayRpc } from '../core/relay-cli.mjs';
-import { GENESIS, blockBatch, verifyLab } from '../core/private-relay.mjs';
+import { GENESIS, blockBatch, locatorFor, verifyLab } from '../core/private-relay.mjs';
 import { recoveryPuller } from '../core/recovery-relay.mjs';
 import { requestFreshBlocks } from '../core/body-refresh.mjs';
 import { listenTransport, StaleLocatorError } from '../core/relay-transport.mjs';
@@ -72,7 +72,7 @@ function receive(rpc) {
   const headers = [initial, retry];
   const advanced = Promise.withResolvers();
   const attempts = [];
-  let idle;
+  let poll;
   const observed = {
     host: link.host,
     forPeer: host => ({
@@ -90,8 +90,11 @@ function receive(rpc) {
     // the scheduler takes the middle source's locator.
     hosts: Object.keys(routes), graceMs: 5000,
     async rpc(method, ...args) {
-      if (idle && method === 'submitblock') idle.submissions++;
       const result = await rpc(method, ...args);
+      if (poll && method === 'submitblock') {
+        poll.submissions++;
+        poll.tips?.push((await rpc('getblockchaininfo')).bestblockhash);
+      }
       if (method === 'getblockchaininfo' && result.blocks === 16) advanced.resolve();
       return result;
     },
@@ -100,19 +103,20 @@ function receive(rpc) {
       if (source === 'prefix') await initial.promise;
       if (source === 'middle') await retry.promise;
       const row = { source, anchor: locator[0], bytes: 0 };
-      const delayed = source === 'slow' && !idle;
+      const delayed = source === 'slow' && !poll;
       if (delayed) {
         // Height 16 can be visible before the puller finishes updating
         // its locator. Check the retry's cancellation boundary directly.
         row.cancellable = signal !== undefined;
         assert.equal(row.cancellable, attempts.length === 0);
       }
-      (idle?.attempts ?? attempts).push(row);
+      if (poll?.tips && source !== 'slow') row.locator = locator.slice();
+      (poll?.attempts ?? attempts).push(row);
       const [host, port] = routes[source];
       try {
         const page = await requestFreshBlocks(delayed ? observed : link, host, port, locator, signal);
         row.bytes = page.bytes;
-        if (idle) row.replyAnchor = page.data.anchor;
+        if (poll) row.replyAnchor = page.data.anchor;
         return page;
       } catch (error) {
         row.cancelled = error instanceof StaleLocatorError && signal?.aborted === true;
@@ -133,13 +137,13 @@ function receive(rpc) {
       return { retryBodyPending: true };
     },
     result,
-    async poll() {
+    async poll(growth) {
       // Preserve the puller's preferred source and per-source checkpoints.
       await result;
-      assert.equal(idle, undefined);
-      idle = { attempts: [], submissions: 0 };
-      idle.sync = await pull();
-      return idle;
+      poll = { attempts: [], submissions: 0 };
+      if (growth) poll.tips = [];
+      poll.sync = await pull();
+      return poll;
     },
   };
 }
@@ -165,11 +169,19 @@ async function run() {
   for await (const command of createInterface({ input: process.stdin, terminal: false })) {
     let details;
     switch (command) {
-      case 'mine': {
+      case 'mine':
+      case 'extend': {
         assert.equal(id, 'A');
         const { address } = await node.rpc('decodescript', '0014' + randomBytes(20).toString('hex'));
-        await node.rpc('generatetoaddress', 8, address);
-        if (await node.rpc('getblockcount') === 8) await server.freeze();
+        if (command === 'extend') {
+          const anchor = await rpc('getblockhash', 24);
+          const mined = await node.rpc('generatetoaddress', 9, address);
+          const page = await blockBatch(rpc, [anchor, GENESIS]);
+          details = { mined, base: await locatorFor(rpc), bytes: Buffer.byteLength(JSON.stringify(page)) };
+        } else {
+          await node.rpc('generatetoaddress', 8, address);
+          if (await node.rpc('getblockcount') === 8) await server.freeze();
+        }
         break;
       }
       case 'pull':
@@ -179,7 +191,8 @@ async function run() {
         break;
       case 'release': details = server.release(); break;
       case 'collect': details = await transfer.result; break;
-      case 'idle': details = await transfer.poll(); break;
+      case 'idle':
+      case 'growth': details = await transfer.poll(command === 'growth'); break;
       case 'audit': {
         await verifyLab(rpc);
         const verified = await node.rpc('verifychain', 4, 0);

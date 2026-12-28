@@ -7,7 +7,7 @@ import { EventEmitter } from 'node:events';
 import { Readable } from 'node:stream';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import { requestFreshBlocks } from '../core/body-refresh.mjs';
-import { GENESIS, MAX_BLOCKS } from '../core/private-relay.mjs';
+import { GENESIS, locatorFor, MAX_BLOCKS } from '../core/private-relay.mjs';
 import { recoveryPuller, follow } from '../core/recovery-relay.mjs';
 import { StaleLocatorError } from '../core/relay-transport.mjs';
 
@@ -286,21 +286,21 @@ test('a cancelled primary can still supply the suffix missing from the alternate
   assert.deepEqual(target.submitted, source.ids.slice(1));
 });
 
-test('a second tip advance keeps one retry, counts the overlap and leaves the first idle poll empty', async t => {
+test('one retry counts the overlap, then an idle poll preserves both checkpoints through height 33', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const target = receiver();
-  const source = branch(24);
+  let source = branch(24);
   const slow = [];
   const release = Promise.withResolvers();
   const heights = new Map([[A, 24], [B, 8], [C, 16]]);
-  let idleRequests;
+  let requests;
   const pull = recoveryPuller({
     rpc: target.rpc, hosts: [...heights.keys()], graceMs: 10,
     async fetchPage(host, locator, signal) {
       if (host === C) await release.promise;
       const response = page(source, locator, heights.get(host));
-      if (idleRequests) idleRequests.push([host, locator[0], response.data.anchor]);
-      if (idleRequests || host !== A) return response;
+      requests?.push([host, locator, response.data.anchor]);
+      if (requests || host !== A) return response;
       // Deliver valid headers to the real client but hold both bodies.
       const { data, bytes } = response;
       const reply = Object.assign(new Readable({ read() {} }), {
@@ -340,17 +340,39 @@ test('a second tip advance keeps one retry, counts the overlap and leaves the fi
 
   // The first idle poll should still contact all sources and count only empty pages.
   const submitted = target.submitted.slice();
-  idleRequests = [];
+  const at24 = await locatorFor(target.rpc);
+  requests = [];
   const idle = await pull();
   const empty = { received: 0, accepted: 0, duplicate: 0, staged: 0 };
   const sources = Array.from(heights, ([host, height]) => ({
     host, ok: true, ...empty, bytes: page(source, [source.ids[height]], height).bytes,
   }));
-  assert.deepEqual(idleRequests, Array.from(heights, ([host, height]) =>
-    [host, source.ids[24], source.ids[height]]));
+  assert.deepEqual(requests, Array.from(heights, ([host, height]) =>
+    [host, at24, source.ids[height]]));
   assert.deepEqual(idle, { ...empty, sources, bytes: sources.reduce((n, row) => n + row.bytes, 0) });
   assert.deepEqual(target.submitted, submitted);
   assert.deepEqual(target.active, source.ids);
+
+  // Only A advances. At 33 neither lagging tip is in the ordinary locator.
+  source = branch(33);
+  heights.set(A, 33);
+  requests = [];
+  const growth = await pull();
+  const [tip, ...tail] = await locatorFor(target.rpc);
+  const { ids } = source;
+  assert.equal(tip, ids[33]);
+  assert.ok(!tail.includes(ids[8]) && !tail.includes(ids[16]));
+  assert.deepEqual(requests, [
+    [A, at24, ids[24]],
+    [B, [tip, ids[8], ...tail], ids[8]],
+    [C, [tip, ids[16], ...tail], ids[16]],
+  ]);
+  const delta = { ...empty, received: 9, accepted: 9 };
+  const live = { host: A, ok: true, ...delta, bytes: page(source, [ids[24]]).bytes };
+  const expected = [live, ...sources.slice(1)];
+  assert.deepEqual(growth, { ...delta, sources: expected, bytes: expected.reduce((n, row) => n + row.bytes, 0) });
+  assert.deepEqual(target.submitted, [...submitted, ...ids.slice(25)]);
+  assert.deepEqual(target.active, ids);
 });
 
 test('a rejected tail refreshes a waiting primary once from the accepted prefix', async t => {
