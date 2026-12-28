@@ -102,6 +102,17 @@ test('explorer pages match the exported ledger in descending order', async t => 
     assert.equal(second.page, 2);
     assert.deepEqual([...page.rows, ...second.rows].map(row => row[key]), expected);
     assert.equal(page.info.txCount, ids.length);
+
+    for (const [requested, expectedPage] of [
+      [0, page], [-1, page], [2.5, page], ['abc', page], [page.pages + 1, second],
+    ]) {
+      const result = await view({ list, page: requested });
+      const context = `${list} page=${requested}`;
+      assert.equal(result.page, expectedPage.page, context);
+      assert.deepEqual(result.rows, expectedPage.rows, context);
+      assert.equal(result.total, expectedPage.total, context);
+      assert.equal(result.pages, expectedPage.pages, context);
+    }
   }
 });
 
