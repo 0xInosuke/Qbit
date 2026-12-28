@@ -1,4 +1,4 @@
-# Contributing to Qbit
+# Contributing to QBIT
 
 Start with a [good first issue](https://github.com/blockchainjd/Qbit/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
 or browse [tasks seeking help](https://github.com/blockchainjd/Qbit/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22).
@@ -12,7 +12,7 @@ Anyone can propose a change through a fork. You do not need write access.
 
 ## Work in your fork
 
-[Fork Qbit](https://github.com/blockchainjd/Qbit/fork) on GitHub. Replace
+[Fork QBIT](https://github.com/blockchainjd/Qbit/fork) on GitHub. Replace
 `YOUR-HANDLE` with your GitHub username and choose a descriptive branch name.
 
 ```sh

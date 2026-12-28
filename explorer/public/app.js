@@ -205,7 +205,7 @@ function render(v) {
     }
     lastView=key;
     const title={block:'Block #'+v.item?.height,transaction:'Transaction',address:'Address',blocks:'Blocks',transactions:'Transactions',missing:'No match'};
-    document.title=(title[v.type]?title[v.type]+' · ':'')+'Qbit Explorer';
+    document.title=(title[v.type]?title[v.type]+' · ':'')+'QBIT Explorer';
   }
   $('content').setAttribute('aria-busy','false');
   tick();

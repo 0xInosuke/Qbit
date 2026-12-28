@@ -121,7 +121,7 @@ if (import.meta.main) {
     const close=()=>wire.close().catch(()=>{process.exitCode=1;});
     process.once('SIGINT',close);
     process.once('SIGTERM',close);
-    console.log('Ready for isolated Qbit wire connections.');
+    console.log('Ready for isolated QBIT wire connections.');
   } catch {
     console.error('Check pinned links, bind addresses and local ports. Usage: node core/wire-links.mjs LINK_DIR HUB_PRIVATE_IP');
     process.exitCode=1;

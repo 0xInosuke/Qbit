@@ -10,7 +10,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: Qbit version or public commit
+      label: QBIT version or public commit
       description: Include the affected component and build profile if known.
     validations:
       required: true

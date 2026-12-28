@@ -1,4 +1,4 @@
-// Run explicitly with a disposable private Qbit Core lab daemon.
+// Run explicitly with a disposable private QBIT Core lab daemon.
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';

@@ -1,6 +1,6 @@
 # Reporting a security concern
 
-Qbit is experimental software for isolated tests with disposable keys and
+QBIT is experimental software for isolated tests with disposable keys and
 valueless coins. Keep real funds, production wallets and public network
 access out of these experiments.
 

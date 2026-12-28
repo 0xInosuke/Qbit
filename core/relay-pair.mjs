@@ -1,5 +1,5 @@
 // Re-announce an existing two-transaction dependency through a trusted local
-// Qbit Core node. Core remains responsible for signature and consensus checks.
+// QBIT Core node. Core remains responsible for signature and consensus checks.
 import { createHash } from 'node:crypto';
 
 const GENESIS = '0f9188f13cb7b2c71f2a335e3a4fc328bf5beb436012afca590b1a11466e2206';
@@ -26,7 +26,7 @@ async function network(rpc) {
   check(chain?.chain === 'regtest' && chain.pruned === false && chain.initialblockdownload === false &&
     id(chain.bestblockhash) && net?.version === 320100 && net.networkactive === true && net.connections > 0 &&
     await rpc('getblockhash',0) === GENESIS && /^getnewqbitaddress\s/.test(await rpc('help','getnewqbitaddress')),
-    'Expected a connected Qbit loopback lab');
+    'Expected a connected QBIT loopback lab');
   const rows = await rpc('getpeerinfo');
   check(Array.isArray(rows) && rows.every(p=>local(p.addr) && local(p.addrbind)),'Non-loopback peer');
   const peers = rows.filter(p=>p.version > 0 && p.relaytxes === true).length;

@@ -133,7 +133,7 @@ async function run(binary) {
     const recipient = await wallet(c);
     const {address:miner} = await b.rpc('decodescript','0014'+randomBytes(20).toString('hex'));
 
-    stage = 'A funds a mature Qbit output';
+    stage = 'A funds a mature QBIT output';
     const chain = await a.rpc('generatetoaddress',101,sender.address);
     assert.equal(chain.length,101);
     await atTip(all(),chain.at(-1));

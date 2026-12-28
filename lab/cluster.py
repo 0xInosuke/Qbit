@@ -1,4 +1,4 @@
-"""Shared host-side runner for isolated native Qbit lab guests."""
+"""Shared host-side runner for isolated native QBIT lab guests."""
 import contextlib
 import datetime
 import hashlib

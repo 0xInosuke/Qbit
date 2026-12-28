@@ -43,7 +43,7 @@ export class ExplorerIndex {
   }
 
   refresh(chain) {
-    if (!(chain instanceof Chain)) throw new TypeError('Expected a verified Qbit chain');
+    if (!(chain instanceof Chain)) throw new TypeError('Expected a verified QBIT chain');
     const tip = this.#blocks.at(-1);
     if (tip && chain.hashAt(tip.height) !== tip.hash) {
       // Truncation or a fork. Discard orphaned balances and lookups together.
@@ -117,7 +117,7 @@ export class ExplorerIndex {
     const from = addressOf(tx.publicKey);
     const involved = new Set([from]);
     let amount = 0;
-    // Qbit has one signer and no fees. Outputs back to the signer are change.
+    // QBIT has one signer and no fees. Outputs back to the signer are change.
     // Self-payments appear in history with zero transferred between addresses.
     const outputs = tx.outputs.map(({ address, value }) => {
       if (address !== from) {

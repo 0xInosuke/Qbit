@@ -38,7 +38,7 @@ for (const key of ['ignoredConfig','ignoredSettings','filesUnchanged','cleanShut
 assert.deepEqual(guard.controlsBeforeAndAfter,{rpcAuthChallenge:true,nativePeerHandshake:true});
 for (const key of ['rpc','p2p']) assert.deepEqual(guard.sockets[key],{source:'closed',destination:'no listener'});
 
-// A single Qbit input and two 34-byte output scripts. Core counts a 24-byte
+// A single QBIT input and two 34-byte output scripts. Core counts a 24-byte
 // header on v1 or 21 bytes of framing for the short tx message type on v2.
 const base = 4+1+41+1+2*(8+1+34)+4, witness = 2+1+3+3309+3+1952;
 function payment(row,[a,b,c],sent,received) {

@@ -1,6 +1,6 @@
 # Observe an inbound payment pair
 
-Use [watchPair](watch-pair.mjs) on a disposable Qbit regtest miner for the [parent and child](RELAY-PAIR.md) relay exercise. The miner must be synchronized at height 101, with exactly one inbound transaction-relaying loopback peer and no unrelated mempool entries. Use a trusted local RPC client such as `node.rpc` from [startP2P](p2p-node.mjs). No wallet is required.
+Use [watchPair](watch-pair.mjs) on a disposable QBIT regtest miner for the [parent and child](RELAY-PAIR.md) relay exercise. The miner must be synchronized at height 101, with exactly one inbound transaction-relaying loopback peer and no unrelated mempool entries. Use a trusted local RPC client such as `node.rpc` from [startP2P](p2p-node.mjs). No wallet is required.
 
 From a Node.js 24 experiment at the repository root, pass the expected transaction IDs in parent-first order. This example requests a 15-second passive observation.
 

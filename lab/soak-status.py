@@ -1,4 +1,4 @@
-"""Read a single Qbit stability run. Stale or restarted processes earn no coverage."""
+"""Read a single QBIT stability run. Stale or restarted processes earn no coverage."""
 import argparse
 import datetime
 import json

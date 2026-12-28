@@ -41,7 +41,7 @@ function fixture(n=2) {
   return {rpc,ids,raws,submissions};
 }
 
-test('relay requires unpruned Qbit lab with native networking disabled',async ()=>{
+test('relay requires unpruned QBIT lab with native networking disabled',async ()=>{
   const {rpc} = fixture();
   await verifyLab(rpc);
   for (const [method,change] of [

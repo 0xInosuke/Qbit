@@ -12,7 +12,7 @@ out=$(cd "$1" && pwd)
 src="$out/bitcoin-32.1"
 patch -d "$src" -p1 -F0 -f < "$here/qbit-review-32.1.patch"
 if [[ ${QBIT_PREPARE_ONLY:-0} == 1 ]]; then
-    echo "Prepared Qbit offline payment review source in $src"
+    echo "Prepared QBIT offline payment review source in $src"
     exit 0
 fi
 mkdir "$out/bin"
@@ -26,4 +26,4 @@ cmake -S "$src" -B "$out/build" "${flags[@]}"
 cmake --build "$out/build" --target bitcoind qbit-check -j "${JOBS:-2}"
 "$out/build/bin/qbit-check" lab
 cp "$out/build/bin/bitcoind" "$out/bin/qbitd-review"
-echo "Built the offline Qbit payment review profile in $out/bin"
+echo "Built the offline QBIT payment review profile in $out/bin"

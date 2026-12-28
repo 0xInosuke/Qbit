@@ -29,7 +29,7 @@ The target spacing is an average over proof-of-work mining. Individual intervals
 
 ## Reproduce the reference checks
 
-From the Qbit repository root, run the standalone vectors and then check a local unpacked copy of Bitcoin Core 32.1.
+From the QBIT repository root, run the standalone vectors and then check a local unpacked copy of Bitcoin Core 32.1.
 
 ```sh
 node --test --test-isolation=none test/bitcoin-rules.test.mjs

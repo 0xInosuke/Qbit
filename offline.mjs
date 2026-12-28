@@ -7,7 +7,7 @@ import { createWallet, validAddress, verifyBytes } from './wallet.mjs';
 import { parseAmount, formatAmount, signingBytes, txid } from './chain.mjs';
 import { loadChain, readJsonFile } from './store.mjs';
 
-const usage = `Qbit · Offline test wallet (test coins have no monetary value)
+const usage = `QBIT · Offline test wallet (test coins have no monetary value)
 node offline.mjs create --wallet <encrypted-backup>
 node offline.mjs address --wallet <encrypted-backup>
 node offline.mjs sign --wallet <encrypted-backup> --ledger <ledger> --to <address> --amount <Q> --out <transaction-file>

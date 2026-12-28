@@ -14,7 +14,7 @@ const empty = value => Array.isArray(value) && value.length === 0;
 const local = value => typeof value === 'string' && /^127\.0\.0\.1:[1-9]\d{0,4}$/.test(value) &&
   Number(value.split(':')[1]) <= 65535;
 
-function check(ok,reason='Expected a pending native Qbit wallet payment') {
+function check(ok,reason='Expected a pending native QBIT wallet payment') {
   if (!ok) throw new Error(reason);
 }
 function sats(q) {
@@ -28,7 +28,7 @@ async function peers(rpc) {
   const chain = await rpc('getblockchaininfo');
   check(net?.version === 320100 && chain?.chain === 'regtest' && chain.pruned === false &&
     await rpc('getblockhash',0) === GENESIS &&
-    /^getnewqbitaddress\s/.test(await rpc('help','getnewqbitaddress')), 'Wrong Qbit lab profile');
+    /^getnewqbitaddress\s/.test(await rpc('help','getnewqbitaddress')), 'Wrong QBIT lab profile');
   check(net.networkactive === true && net.connections > 0 && chain.initialblockdownload === false,
     'Node disconnected or still syncing');
   const rows = await rpc('getpeerinfo');
@@ -164,7 +164,7 @@ async function main() {
     datadir:{type:'string'},rpcport:{type:'string'},confirm:{type:'boolean'},help:{type:'boolean',short:'h'},
   }});
   if (values.help) {
-    console.log(`Qbit loopback lab only. Use disposable test coins.
+    console.log(`QBIT loopback lab only. Use disposable test coins.
 node core/reannounce.mjs --datadir DIR --rpcport PORT [--confirm] WALLET TXID
 Use the running qbitd-p2p node's dedicated directory and RPC port.
 Preview by default. --confirm requests relay of the same signed bytes.

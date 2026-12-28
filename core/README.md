@@ -1,8 +1,8 @@
-# Qbit Core engineering preview
+# QBIT Core engineering preview
 
 Test a post-quantum spend using Bitcoin Core 32.1's transaction, UTXO, script, mempool and block machinery on a private regression chain. The development target is [Bitcoin's current rules outside the signature change](BITCOIN-PARITY.md). **Distribution remains undecided.** No launch, allocation, claim, BTC snapshot, merged mining or conversion of old test balances is configured.
 
-**Only use disposable test data.** Never send BTC to a Qbit script, import an existing wallet, point the node at a Bitcoin directory or expose RPC to a network. Bitcoin nodes do not enforce this experimental witness meaning. The test harness creates isolated temporary directories, uses loopback RPC and deletes the test data on exit. Disposable encrypted wallets exist only in temporary test storage during automated wallet runs.
+**Only use disposable test data.** Never send BTC to a QBIT script, import an existing wallet, point the node at a Bitcoin directory or expose RPC to a network. Bitcoin nodes do not enforce this experimental witness meaning. The test harness creates isolated temporary directories, uses loopback RPC and deletes the test data on exit. Disposable encrypted wallets exist only in temporary test storage during automated wallet runs.
 
 ## Choose the experiment
 
@@ -27,7 +27,7 @@ Follow the [relay guide](NETWORK.md) to connect two to five preconfigured privat
 
 ## Run the checks
 
-Use Node.js 24.8 or later with native ML-DSA-65 support. Run the commands from the Qbit repository root. No npm installation is required. The optional Linux x86-64 archive includes prebuilt binaries under `bin/` for Debian 13 with OpenSSL 3.5 and SQLite 3. The source archive includes the unmodified upstream tarball under `upstream/`.
+Use Node.js 24.8 or later with native ML-DSA-65 support. Run the commands from the QBIT repository root. No npm installation is required. The optional Linux x86-64 archive includes prebuilt binaries under `bin/` for Debian 13 with OpenSSL 3.5 and SQLite 3. The source archive includes the unmodified upstream tarball under `upstream/`.
 
 ```sh
 node --test --test-isolation=none --test-reporter=spec
@@ -62,7 +62,7 @@ The script checks the upstream source parameters, applies [the patch](qbit-core-
 | `qbitd-lab` | Regtest genesis, deliberately easy PoW, controlled timestamps | Validates payments, disconnections, restart and the first retarget at 2,016. |
 | `qbit-check-*` | Compiled against the corresponding node libraries | Compares subsidies at every height from 0 through 13,999,999 and checks retarget boundaries using synthetic header indexes. This is arithmetic coverage, independent of the number of mined blocks. |
 
-Both daemons require `-regtest -datadir=<dedicated-directory> -networkactive=0 -listen=0`. The network manager keeps P2P inactive even on an RPC request to enable it. Standard transaction policy is required. Use different directories for each profile. The harness also checks nine startup refusals per daemon. The test chains use the `qbcrt` witness address prefix and Qbit message magic. Active script rules apply from the beginning of the experiment. Historical Bitcoin activation heights, network deployments and mainnet chain history are outside this test.
+Both daemons require `-regtest -datadir=<dedicated-directory> -networkactive=0 -listen=0`. The network manager keeps P2P inactive even on an RPC request to enable it. Standard transaction policy is required. Use different directories for each profile. The harness also checks nine startup refusals per daemon. The test chains use the `qbcrt` witness address prefix and QBIT message magic. Active script rules apply from the beginning of the experiment. Historical Bitcoin activation heights, network deployments and mainnet chain history are outside this test.
 
 The reference build uses Bitcoin Core's normal difficulty arithmetic. In the easy build only, the near-256-bit regression target could overflow Core's intermediate multiplication. A quotient and remainder calculation applies the same bounded ratio with integer rounding. The easy run uses mock time to exercise the quarter-timespan clamp. Neither runtime nor block frequency in the lab predicts the block rate on a live chain.
 
@@ -77,6 +77,6 @@ The reference build uses Bitcoin Core's normal difficulty arithmetic. In the eas
 
 See the native node results, compiled rule checks and JavaScript regression run. The integration test checks both mempool admission and candidate block validation. It also disconnects and reactivates 2 and 50 blocks locally. Core's manual invalidation path only attempts to requeue transactions from the first ten disconnected blocks. Both exercises restore the original tip. These checks do not simulate competition between independent peers.
 
-Existing ECDSA and Schnorr paths still work under Core's normal rules. Only the new witness type enforces ML-DSA-65. The built-in wallet now generates and signs this output type through dedicated Qbit RPCs. The external signer remains a separate test implementation. The JavaScript v0.7 explorer reads its own historical JSON ledger. It cannot read these native databases.
+Existing ECDSA and Schnorr paths still work under Core's normal rules. Only the new witness type enforces ML-DSA-65. The built-in wallet now generates and signs this output type through dedicated QBIT RPCs. The external signer remains a separate test implementation. The JavaScript v0.7 explorer reads its own historical JSON ledger. It cannot read these native databases.
 
 The next engineering work includes expanded wallet recovery coverage, independent transaction vectors, review of validation resource costs, a separate read-only explorer adapter and longer recovery tests under network disruption. Full upstream regression coverage and independent security review remain outstanding. The system is unsuitable for real funds.

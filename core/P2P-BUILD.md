@@ -1,10 +1,10 @@
 # Native loopback P2P profile
 
-This optional developer build uses Bitcoin Core 32.1's peer protocol, validation, transaction relay and mining code with the Qbit changes. Use a disposable Linux lab with no external route. All test coins are valueless. The older `qbitd-lab` and `qbitd-reference` binaries keep P2P disabled.
+This optional developer build uses Bitcoin Core 32.1's peer protocol, validation, transaction relay and mining code with the QBIT changes. Use a disposable Linux lab with no external route. All test coins are valueless. The older `qbitd-lab` and `qbitd-reference` binaries keep P2P disabled.
 
 ## Build offline
 
-Use the toolchain from the [Core build instructions](README.md#run-the-checks) and the pinned 32.1 source tarball. From the Qbit root, choose a new build directory outside the repository.
+Use the toolchain from the [Core build instructions](README.md#run-the-checks) and the pinned 32.1 source tarball. From the QBIT root, choose a new build directory outside the repository.
 
 For v0.12-dev.27 through v0.12-dev.33 the source ZIP and Git bundle share a separate
 `Qbit-bitcoin-32.1.tar.gz`. Verify the delivery manifest, then either
@@ -37,7 +37,7 @@ The hub accepts inbound connections only. Repeat `-qbitpeer=<port>` for up to fo
 
 ## Isolation boundaries
 
-- The binary builds a fixed argument list. It ignores config and settings files and disables DNS, automatic peer selection, seeds, proxy configuration, Tor listening, interface discovery and router port mapping. Qbit regtest retains network magic `51424954`.
+- The binary builds a fixed argument list. It ignores config and settings files and disables DNS, automatic peer selection, seeds, proxy configuration, Tor listening, interface discovery and router port mapping. QBIT regtest retains network magic `51424954`.
 - The socket wrapper checks the exact IPv4 address on bind, connect and accept, including RPC. Manual outbound dialing is limited to the supplied peer ports. The RPC server omits `addnode`, `addconnection`, `addpeeraddress` and `sendmsgtopeer`. Toggling `setnetworkactive` does not relax the endpoint restrictions.
 - Local peer sockets do not authenticate other users of the same machine. Run only on a trusted single-user lab host or isolated guests. Never expose these ports through public forwarding or use a real wallet. An external mutually authenticated private transport must enforce peer identity if sockets are bridged between guests.
 

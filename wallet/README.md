@@ -1,6 +1,6 @@
-# Qbit Wallet · private regtest viewer
+# QBIT Wallet · private regtest viewer
 
-Inspect a locked, encrypted Qbit Core wallet without unlocking it or passing a wallet password to the browser. This development build accepts disposable test data only. Keep the node, the reader and the browser on one trusted single-user computer. There is no public endpoint.
+Inspect a locked, encrypted QBIT Core wallet without unlocking it or passing a wallet password to the browser. This development build accepts disposable test data only. Keep the node, the reader and the browser on one trusted single-user computer. There is no public endpoint.
 
 For a payment tied to the exact reviewed inputs, fee, change and block hash, use the [disconnected review profile](../core/PAYMENT-REVIEW.md). The browser stays read-only.
 
@@ -84,7 +84,7 @@ node wallet/rehearse.mjs --binary bin/qbitd-lab --set "$SET" \
 
 Expect `result` equal to `pass`, both `currentCompared` and `walletCompared` equal to `true`, and the correct counts. The tool restores a copy on a separate disposable node at genesis and removes that copy after shutdown. It never unlocks, signs or asks for a password. The current wallet is read over authenticated IPv4 loopback. Both nodes must have networking disabled and no peers.
 
-The comparison checks the saved requests, all public Qbit programs from `listdescriptors false` and the effective number of unused slots reported by `getqbitbalance`. It reads the current wallet before and after rehearsal. Spending with change can advance the cursor without changing any requests. A new batch of 16 keys can leave exactly the same number of unused slots as an earlier backup. Checking both the inventory and remaining count detects these two cases.
+The comparison checks the saved requests, all public QBIT programs from `listdescriptors false` and the effective number of unused slots reported by `getqbitbalance`. It reads the current wallet before and after rehearsal. Spending with change can advance the cursor without changing any requests. A new batch of 16 keys can leave exactly the same number of unused slots as an earlier backup. Checking both the inventory and remaining count detects these two cases.
 
 On **Wallet key pool mismatch**, keep both copies, check which wallet you selected and capture a fresh set from the trusted current wallet. Never drop the comparison flags to force a failed check to pass. No descriptor inventory or inventory digest is printed. The terminal accepts wallet names starting with an ASCII letter or digit followed by up to 47 letters, digits, underscores or hyphens for this comparison.
 
@@ -135,12 +135,12 @@ The optional reader permits three extra wallet calls. It pins `getaddressinfo` a
 
 | Field | Meaning |
 | --- | --- |
-| Spendable | Mature confirmed Qbit outputs available to the wallet. Spending still requires authorization. |
+| Spendable | Mature confirmed QBIT outputs available to the wallet. Spending still requires authorization. |
 | Pending | Unspent outputs from the local mempool. Includes unconfirmed change. |
 | Immature | Mining rewards that Core's wallet still considers immature. |
 | Frozen | Outputs locked individually or excluded by the wallet's address reuse policy. |
 | Signing keys | Current encryption lock status. Stale or unavailable data gives **Unknown**. |
-| Recent receipts | Up to 50 active Qbit receive outputs among Core's most recent 101 activity rows, newest first. Multiple outputs of the same transaction are separate receipts. |
+| Recent receipts | Up to 50 active QBIT receive outputs among Core's most recent 101 activity rows, newest first. Multiple outputs of the same transaction are separate receipts. |
 
 The receipt list excludes mining rewards, outgoing entries, inactive transactions and ordinary Bitcoin-style outputs. Payments to yourself can appear as receipts. The balance comes directly from the wallet. Never infer it by adding visible rows. A reorganization can move a confirmed receipt back to pending. An absent receipt is insufficient evidence to pay again.
 

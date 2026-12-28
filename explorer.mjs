@@ -1,4 +1,4 @@
-// Independent Qbit explorer. Only the in-memory demo can mine.
+// Independent QBIT explorer. Only the in-memory demo can mine.
 // A file selected with --ledger is an external node's read-only public chain.
 import { createServer } from 'node:http';
 import { readFileSync, lstatSync, mkdirSync } from 'node:fs';
@@ -194,7 +194,7 @@ if (import.meta.main) {
       const host = previewHost ? '0.0.0.0' : '127.0.0.1';
       explorerServer({ledger:values.ledger, seed:values.seed, dataDir:values['data-dir'],
         auto:!values.paused, previewHost, idleMs:previewHost ? 60000 : 0}).listen(port,host,() => {
-        console.log('Qbit Explorer', previewHost ? 'https://'+previewHost : 'http://'+host+':'+port);
+        console.log('QBIT Explorer', previewHost ? 'https://'+previewHost : 'http://'+host+':'+port);
         console.log(values.ledger ? 'Read-only ledger. Mining disabled.' : 'Private demo. Test coins have no monetary value.');
       });
     }

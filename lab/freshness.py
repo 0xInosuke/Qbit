@@ -1,4 +1,4 @@
-"""Verify that receiving and reorganizing a payment preserve the backed-up Qbit pool."""
+"""Verify that receiving and reorganizing a payment preserve the backed-up QBIT pool."""
 import argparse
 from importlib import import_module
 from pathlib import Path

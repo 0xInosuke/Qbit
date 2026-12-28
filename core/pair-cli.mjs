@@ -6,7 +6,7 @@ import { isAbsolute, join } from 'node:path';
 import { debuglog, parseArgs } from 'node:util';
 import { relayPair } from './relay-pair.mjs';
 
-const usage = `Qbit local lab only. Use disposable test data.
+const usage = `QBIT local lab only. Use disposable test data.
 node core/pair-cli.mjs --datadir DIR --rpcport PORT [--confirm] relay PARENT CHILD
 node core/pair-cli.mjs --datadir DIR --rpcport PORT [--confirm] recover SENDER RECEIVER PARENT CHILD
 

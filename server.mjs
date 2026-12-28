@@ -202,7 +202,7 @@ if (import.meta.main) {
   const port = Number(process.env.PORT ?? 3717);
   const server = localServer();
   server.listen(port, '127.0.0.1', () => {
-    console.log('Qbit local testnet  http://127.0.0.1:' + server.address().port);
+    console.log('QBIT local testnet  http://127.0.0.1:' + server.address().port);
     console.log('Test coins have no monetary value. Press Ctrl+C to stop and discard the blocks and temporary wallets.');
   });
 }

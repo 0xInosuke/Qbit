@@ -1,11 +1,11 @@
 # ML-DSA-65 interoperability on private regtest
 
-Qbit uses pure ML-DSA-65 with an empty FIPS 204 context. The bytes signed by the
+QBIT uses pure ML-DSA-65 with an empty FIPS 204 context. The bytes signed by the
 witness-v2 path are ASCII `Qbit/ML-DSA-65/v1`, a zero byte and the 32-byte
 BIP341 key-path digest in internal byte order. The prefix is part of the
 message. Moving it into the context changes the signature input.
 
-This lab keeps Qbit's existing transaction format, native wallet, OpenSSL
+This lab keeps QBIT's existing transaction format, native wallet, OpenSSL
 provider, network restrictions and Bitcoin economic rules. It adds no
 dependency to payment signing or validation. The JDK is an optional test peer.
 
@@ -28,7 +28,7 @@ The replay starts no JDK, native node or VM.
 ## Run a fresh cross-check
 
 With a full JDK 25 on the path, run `node lab/check-mldsa.mjs` to use a
-synthetic outpoint without starting a node. To exercise actual Qbit validation,
+synthetic outpoint without starting a node. To exercise actual QBIT validation,
 prepare the [private P2P build](P2P-BUILD.md#build-offline) first. The example
 assumes its source and binaries are in a sibling directory named
 `qbit-p2p-build`. The C++ helper uses a C++20 compiler and OpenSSL 3.5 with
@@ -69,7 +69,7 @@ the prepared Core header against the repository before compiling.
    submits the transaction only to A. B must relay the same transaction to C
    before mining at 103. All three processes must agree on the chain tip and
    UTXO set. The fee is fixed at 10,000 satoshis for this fixture.
-4. The [C++ check](../lab/check-mldsa-core.cpp) calls Qbit's own
+4. The [C++ check](../lab/check-mldsa-core.cpp) calls QBIT's own
    `MatchKey` and `Verify` helpers for the two Node inputs and the Java
    payment. Separate controls substitute a different digest or commitment.
    Both must fail. The C++ and Node paths use OpenSSL, so the JDK supplies
@@ -82,7 +82,7 @@ inspired the pinned standards fixtures. [Note 000011, chapter 14](https://github
 motivated checking individual authorization conditions separately. Its
 SHRINCS cases do not apply to ML-DSA. [Note 000007](https://github.com/anthropics/crypto-notes/blob/a9d52cd52f439085d5bcb306a8c318cd258878e9/notes/000007-verified-ml-dsa/code/README.md)
 concerns specific generated machine code. None of its proofs transfer to
-the Qbit binary. No experimental signer or secret test inputs were imported.
+the QBIT binary. No experimental signer or secret test inputs were imported.
 
 See the current acceptance record.
 This experiment establishes functional interoperability for the tested

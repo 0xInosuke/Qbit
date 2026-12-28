@@ -318,7 +318,7 @@ function displayPage(data) {
     rows.unshift(link(previous || '#overview', 'back', '← ' + (previous ? 'Back' : 'Overview')));
   }
   view.replaceChildren(...rows);
-  document.title = (view.querySelector('h1')?.textContent ?? 'Overview') + ' · Qbit Explorer';
+  document.title = (view.querySelector('h1')?.textContent ?? 'Overview') + ' · QBIT Explorer';
   if (focus) {
     const target = [...view.querySelectorAll('a')].find(anchor => anchor.getAttribute('href') === focus);
     target?.focus({ preventScroll: true });
@@ -417,7 +417,7 @@ function navigate() {
       link(previous || '#overview', 'back', '← ' + (previous ? 'Back' : 'Overview')),
       el('h1', '', 'Invalid output link'),
       el('p', 'panel empty', 'Search for the transaction and select an output.'));
-    document.title = 'Invalid output link · Qbit Explorer';
+    document.title = 'Invalid output link · QBIT Explorer';
     return;
   }
   view.dataset.kind = 'loading';

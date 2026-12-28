@@ -15,7 +15,7 @@ Each JSON array contains a source-prefixed `id`, the expected Boolean
 `message` the signed bytes, `context` the FIPS 204 context and `signature`
 the supplied signature. An empty string represents zero bytes. The importer
 matches ACVP verdicts by case ID and preserves malformed inputs as supplied.
-For these fixtures, pass the message and context separately. Qbit's own
+For these fixtures, pass the message and context separately. QBIT's own
 transaction prefix belongs in its transaction message and uses an empty context.
 
 ## Rebuild offline

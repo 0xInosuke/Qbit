@@ -1,6 +1,6 @@
-# Qbit
+# QBIT
 
-Qbit is an experimental project exploring post-quantum payments on a
+QBIT is an experimental project exploring post-quantum payments on a
 private Bitcoin-style regression chain. It tests ML-DSA-65 signatures
 with Bitcoin Core 32.1 block validation, transaction relay and wallet recovery.
 
@@ -222,7 +222,7 @@ receipt. It cannot sign or submit a payment.
 or inspect the reports. This is a
 fixed regtest scenario with valueless test coins. For native builds
 the [pinned upstream archive](core/P2P-BUILD.md#build-offline) ships
-separately from the Qbit source and Git backup.
+separately from the QBIT source and Git backup.
 
 ## Check a payment receipt after a chain reorganization · v0.12-dev.26
 
@@ -555,7 +555,7 @@ mines during the second outage. Storage stays intact. Use Node 24 to run
 `node lab/verify-return-twice.mjs` and replay the
 six saved trials without starting nodes.
 
-## Verify ML-DSA-65 across Node, Java and Qbit Core · v0.12-dev.1
+## Verify ML-DSA-65 across Node, Java and QBIT Core · v0.12-dev.1
 
 A disposable JDK 25 key receives 7 test QBIT and signs a payment to a native
 wallet through three isolated loopback nodes. The [interoperability guide](core/ML-DSA-INTEROP.md)
@@ -671,7 +671,7 @@ Use [one stability snapshot](lab/SOAK-ATTEMPTS.md#capture-one-consistent-observa
 
 ## Native wallet and backup recovery · v0.11-dev.5
 
-Use the [wallet viewer](wallet/README.md) to inspect a locked Qbit Core wallet, follow individual incoming payments and see a warning when a confirmed receipt returns to pending. From the Linux x86-64 package with Node 24.8 or later, run the following command.
+Use the [wallet viewer](wallet/README.md) to inspect a locked QBIT Core wallet, follow individual incoming payments and see a warning when a confirmed receipt returns to pending. From the Linux x86-64 package with Node 24.8 or later, run the following command.
 
 ```sh
 node wallet/demo.mjs --binary bin/qbitd-lab
@@ -685,7 +685,7 @@ Acceptance records cover both stale backups, a fresh restore with the same next 
 
 ## Native block explorer · v0.10-dev.1
 
-Watch an ML-DSA-65 test payment confirm on a disconnected Qbit Core node. From the extracted Linux x86-64 package, run the following with Node.js 24.8 or later.
+Watch an ML-DSA-65 test payment confirm on a disconnected QBIT Core node. From the extracted Linux x86-64 package, run the following with Node.js 24.8 or later.
 
 ```sh
 node native/demo.mjs --binary bin/qbitd-lab
@@ -697,7 +697,7 @@ The [standalone explorer](native/README.md) also reads an existing private node.
 
 ### Reconnection timing · v0.9-dev.5
 
-The reconnection comparison measures how quickly an isolated miner recovers two linked transactions after its process exits unexpectedly. In all four 15-second Qbit observations the pool remained empty. The private lab controller then requested one parent-first announcement of the original signed pair. Each payment was credited once.
+The reconnection comparison measures how quickly an isolated miner recovers two linked transactions after its process exits unexpectedly. In all four 15-second QBIT observations the pool remained empty. The private lab controller then requested one parent-first announcement of the original signed pair. Each payment was credited once.
 
 Run `node lab/compare-reconnect.mjs` to inspect the saved results, including the [Taproot control](core/TAPROOT-RECONNECT.md). The [observer](core/WATCH-PAIR.md) is read-only. The automatic retry is limited to the disposable experiment. No node or wallet defaults have changed.
 
@@ -732,7 +732,7 @@ The [v0.8 recovery relay](core/STABILITY.md) refreshes block requests after each
 
 ## Native private block relay
 
-The [native Qbit lab](core/README.md) builds an isolated node from Bitcoin Core 32.1 and adds a private ML-DSA-65 spending path. Its [compatibility target](core/BITCOIN-PARITY.md) is to preserve Bitcoin behavior outside the signature change. The [native wallet guide](core/WALLET.md) covers encrypted key generation, address creation, payments, change, backups and recovery. See the wallet test results. Existing Bitcoin signature types remain available.
+The [native QBIT lab](core/README.md) builds an isolated node from Bitcoin Core 32.1 and adds a private ML-DSA-65 spending path. Its [compatibility target](core/BITCOIN-PARITY.md) is to preserve Bitcoin behavior outside the signature change. The [native wallet guide](core/WALLET.md) covers encrypted key generation, address creation, payments, change, backups and recovery. See the wallet test results. Existing Bitcoin signature types remain available.
 
 The [private relay guide](core/NETWORK.md) covers setup, certificate pinning and catch-up between native nodes. The recovery results cover a confirmed payment across three isolated Linux VMs, a two-process fork and recovery after process termination. The original relay keeps Core P2P off. Public network interoperability, full wallet compatibility, physical-host isolation and independent review remain open.
 
@@ -742,11 +742,11 @@ The [private relay guide](core/NETWORK.md) covers setup, certificate pinning and
 
 The remainder of this page describes the standalone **v0.7 simulation**. Its explorer, ledger, timings, addresses and balances are separate from the native node. The demonstration's ten-second timer does not represent the native node's 600-second target.
 
-Qbit v0.7 is a standalone blockchain prototype built from scratch. Sign a payment with ML-DSA-65, mine a block using proof of work and have a second node verify the ledger from genesis. Qbit borrows Bitcoin's unspent transaction output (UTXO) model and subsidy halvings. It has its own genesis block, addresses and transaction format. Its test unit is **Q**. It cannot transfer funds to or from Bitcoin mainnet.
+QBIT v0.7 is a standalone blockchain prototype built from scratch. Sign a payment with ML-DSA-65, mine a block using proof of work and have a second node verify the ledger from genesis. QBIT borrows Bitcoin's unspent transaction output (UTXO) model and subsidy halvings. It has its own genesis block, addresses and transaction format. Its test unit is **Q**. It cannot transfer funds to or from Bitcoin mainnet.
 
-**Use only test coins with no monetary value.** Keep these services on a trusted private network. Never send BTC, import real keys or use Qbit to hold funds. A public ledger cannot recover private keys.
+**Use only test coins with no monetary value.** Keep these services on a trusted private network. Never send BTC, import real keys or use QBIT to hold funds. A public ledger cannot recover private keys.
 
-## Quick start · Qbit Explorer
+## Quick start · QBIT Explorer
 
 Use an official Node.js release with native ML-DSA-65 support, version 24.8 or later. From the directory containing this file, run the explorer without installing any third-party packages.
 
@@ -754,7 +754,7 @@ Use an official Node.js release with native ML-DSA-65 support, version 24.8 or l
 npm run explorer
 ```
 
-Open [Qbit Explorer on port 3718](http://127.0.0.1:3718/). You can also start it with `node explorer.mjs`. A fresh demo mines five blocks at startup, then mines roughly every 10 seconds. The visible page checks for updates every 1.5 seconds. Four temporary wallets generate signed test payments automatically. Some blocks contain only a mining reward. Switch off **Auto-mine** to pause the timer or click **Mine block** to add one block manually. Press Ctrl+C in the terminal to stop the service.
+Open [QBIT Explorer on port 3718](http://127.0.0.1:3718/). You can also start it with `node explorer.mjs`. A fresh demo mines five blocks at startup, then mines roughly every 10 seconds. The visible page checks for updates every 1.5 seconds. Four temporary wallets generate signed test payments automatically. Some blocks contain only a mining reward. Switch off **Auto-mine** to pause the timer or click **Mine block** to add one block manually. Press Ctrl+C in the terminal to stop the service.
 
 - Press **/** to focus search. Try `0` for genesis or `#2` for the first block with a payment in a fresh demo. Blocks 1–4 show **Untimed** because the protocol records timestamps starting at height 5.
 - Select **Latest transaction** or **Miner address** to inspect a payment or account. Search accepts a full 64-character block hash or transaction ID, or a complete `qdev1` address. Use the copy buttons to get full values. Transferred amounts exclude change. Address totals cover the whole ledger, with the latest 25 transactions and 25 rewards shown separately.
@@ -982,7 +982,7 @@ The first command runs the whole demo in memory. Use `node demo.mjs my-run.json`
 
 - From block 5, timestamps must increase strictly and stay within 120 seconds ahead of the local clock. Retargeting starts at block 11 and repeats every six blocks. The previous six timestamps span five intervals with a combined target of 50 seconds. Below 35 seconds, difficulty rises by one bit. Above 70 seconds, it falls by one bit. It stays unchanged from 35 through 70 seconds inclusive. Difficulty ranges from 9 to 16 bits.
 - Run `node simulate.mjs` to reproduce five seeded simulations of 600 blocks each. The target is 10 seconds per block. Short windows and difficulty limits can move the actual average away from the target. The test parameters offer no guarantee of stability or resistance to attacks.
-- **Older ledgers.** Qbit retains the original network ID, genesis block and block format at heights 0–4. Fixed-difficulty ledgers from older versions at height 5 or above cannot be imported directly. Keep the old files and verify them with the matching version. Do not mix those versions on one test network.
+- **Older ledgers.** QBIT retains the original network ID, genesis block and block format at heights 0–4. Fixed-difficulty ledgers from older versions at height 5 or above cannot be imported directly. Keep the old files and verify them with the matching version. Do not mix those versions on one test network.
 
 ## Scope of validation
 
