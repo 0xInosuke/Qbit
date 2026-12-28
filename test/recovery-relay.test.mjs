@@ -3,7 +3,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { EventEmitter } from 'node:events';
+import { Readable } from 'node:stream';
 import { setImmediate as nextTurn } from 'node:timers/promises';
+import { requestFreshBlocks } from '../core/body-refresh.mjs';
 import { GENESIS, MAX_BLOCKS } from '../core/private-relay.mjs';
 import { recoveryPuller, follow } from '../core/recovery-relay.mjs';
 import { StaleLocatorError } from '../core/relay-transport.mjs';
@@ -281,6 +284,58 @@ test('a cancelled primary can still supply the suffix missing from the alternate
   assert.equal(stats.bytes, page(source, [GENESIS], 2).bytes + page(source, [source.ids[2]]).bytes);
   assert.deepEqual([stats.received, stats.accepted, stats.duplicate], [5, 5, 0]);
   assert.deepEqual(target.submitted, source.ids.slice(1));
+});
+
+test('a second tip advance leaves the only retry open and counts its overlapping blocks', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const target = receiver();
+  const source = branch(24);
+  const slow = [];
+  const release = Promise.withResolvers();
+  const pull = recoveryPuller({
+    rpc: target.rpc, hosts: [A, B, C], graceMs: 10,
+    async fetchPage(host, locator, signal) {
+      if (host === B) return page(source, locator, 8);
+      if (host === C) {
+        await release.promise;
+        return page(source, locator, 16);
+      }
+      // Deliver valid headers to the real client but hold both bodies.
+      const { data, bytes } = page(source, locator);
+      const reply = Object.assign(new Readable({ read() {} }), {
+        statusCode: 200, complete: false,
+        headers: { 'content-type': 'application/json', 'content-length': String(bytes) },
+      });
+      slow.push({ anchor: locator[0], reply, data, signal });
+      const link = { host: '10.20.0.4', forPeer: () => ({
+        get(options, accept) { accept(reply); return new EventEmitter(); },
+      }) };
+      return requestFreshBlocks(link, host, 4719, locator, signal);
+    },
+  });
+  const pending = pull();
+  await expireGrace(t);
+  assert.deepEqual(slow.map(row => row.anchor), [GENESIS, source.ids[8]]);
+  const [first, retry] = slow;
+  assert.ok(first.signal.aborted && first.reply.destroyed);
+  assert.equal(retry.signal, undefined);
+  release.resolve();
+  await nextTurn();
+  assert.equal(target.active.at(-1), source.ids[16]);
+  assert.equal(retry.reply.destroyed, false);
+  retry.reply.complete = true;
+  retry.reply.push(Buffer.from(JSON.stringify(retry.data)));
+  retry.reply.push(null);
+  const stats = await pending;
+  assert.equal(slow.length, 2);
+  const sizes = [page(source, [source.ids[8]]), page(source, [GENESIS], 8),
+    page(source, [source.ids[8]], 16)].map(p => p.bytes);
+  assert.deepEqual(stats.sources.map(row => row.bytes), sizes);
+  assert.equal(stats.bytes, sizes.reduce((a, b) => a + b));
+  assert.equal(stats.sources[0].refreshed, true);
+  assert.deepEqual([stats.received, stats.accepted, stats.duplicate, stats.staged], [32, 24, 8, 0]);
+  assert.deepEqual(target.submitted, [...source.ids.slice(1, 17), ...source.ids.slice(9)]);
+  assert.deepEqual(target.active, source.ids);
 });
 
 test('a rejected tail refreshes a waiting primary once from the accepted prefix', async t => {

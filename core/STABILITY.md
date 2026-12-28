@@ -61,6 +61,45 @@ stage uses a different range of heights. The totals exclude headers,
 request traffic and TLS overhead. With the complete local records, run
 `node lab/verify-body-refresh.mjs` to replay the checks.
 
+## A second advance during the retry
+
+The [retry trial](../lab/retry_trial.py) checks the one-retry limit in a
+single pull. A offers its live chain at height 24 and a frozen page at
+height 8 on a second port. Both routes use A's pinned certificate. B has
+the first 16 blocks. C starts at genesis.
+
+1. A sends headers and holds the body. C imports the snapshot, cancels
+   the empty response and requests blocks 9–24 from A.
+2. C waits for the retry headers before fetching blocks 9–16 from B.
+   At height 16 it checks that the retry body is still empty. The retry
+   has no cancellation signal, so the new tip cannot trigger a third request.
+3. A releases the body. C counts blocks 9–16 again and accepts blocks
+   17–24. B then downloads the last eight blocks for an independent size
+   check. All three guests must agree on the tip, chainwork and UTXO
+   digest and pass `verifychain 4 0`.
+
+| Response at C | New blocks | Repeats | JSON body bytes |
+| --- | ---: | ---: | ---: |
+| A, original request | 0 | 0 | 0 |
+| A, snapshot | 8 | 0 | 4,273 |
+| B, intermediate tip | 8 | 0 | 4,274 |
+| A, only retry | 8 | 8 | 8,266 |
+| **Total** | **24** | **8** | **16,813** |
+
+The overlapping blocks are the cost of finishing the retry. The byte
+total excludes HTTP headers, requests, TLS and B's separate downloads.
+This short trial uses three isolated guests on one host. It leaves the
+default relay and the wire format unchanged.
+
+Run the [self-contained test](../test/recovery-relay.test.mjs) with Node.js
+24. The second command also needs the pinned offline daemon, isolated VM
+tools and a fresh report path.
+
+```sh
+node --test --test-isolation=none --test-reporter=spec test/recovery-relay.test.mjs
+python3 -B lab/retry_trial.py "$VM_TOOLS" "$QBIT_OFFLINE" retry.json
+```
+
 ## Retrieve the remaining blocks from a slow peer
 
 The [longer branch trial](../lab/refresh_suffix.py) uses the authenticated
