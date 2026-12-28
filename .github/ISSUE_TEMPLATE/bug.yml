@@ -1,0 +1,44 @@
+name: Bug report
+description: Report a reproducible problem using disposable test data.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This report will be public.** For suspected vulnerabilities follow [SECURITY.md](https://github.com/blockchainjd/Qbit/blob/main/SECURITY.md).
+        Do not post keys, wallet files, session URLs, raw logs, machine paths or private network details.
+  - type: input
+    id: version
+    attributes:
+      label: Qbit version or public commit
+      description: Include the affected component and build profile if known.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Test environment
+      description: List the operating system, relevant runtime versions and type of setup.
+      placeholder: Ubuntu 24.04, Node.js 24.x, standalone explorer on loopback
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce it?
+      description: Give the smallest sequence of steps using a public fixture or disposable test coins.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: What happened instead?
+      description: Summarize the outcome and whether it happens every time.
+    validations:
+      required: true

@@ -1,0 +1,34 @@
+name: Feature proposal
+description: Suggest a focused improvement to the private testnet, tooling or documentation.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check [existing issues](https://github.com/blockchainjd/Qbit/issues) first. Keep private data and security reports out of public proposals.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Who needs this and what gets in their way?
+      description: Mention the component or document you want to improve.
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: What change do you propose?
+      description: Describe the smallest useful outcome and any alternatives you considered.
+    validations:
+      required: true
+  - type: textarea
+    id: verification
+    attributes:
+      label: How would a reviewer check it?
+      description: Give observable acceptance criteria and a public test or documentation example.
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: What compatibility or safety considerations apply?
+      description: Note any effects on consensus, wallet storage, signing, dependencies or network isolation.

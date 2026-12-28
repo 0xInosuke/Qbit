@@ -1,13 +1,36 @@
 # Qbit
 
+Qbit is an experimental project exploring post-quantum payments on a
+private Bitcoin-style regression chain. It tests ML-DSA-65 signatures
+with Bitcoin Core 32.1 block validation, transaction relay and wallet recovery.
+
+**Use disposable keys and valueless test coins only.** Keep RPC on loopback.
+Never point a test at a production wallet, a Bitcoin data directory or a public peer.
+
+[Contribute](CONTRIBUTING.md) · [Good first issues](https://github.com/blockchainjd/Qbit/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) · [Development log](PROGRESS.md) · [Security](SECURITY.md) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+
+## Find a starting point
+
+| Area | How it works | Where to start |
+| --- | --- | --- |
+| Protocol | A witness-v2 spending path uses ML-DSA-65. The project compares other behavior with Bitcoin rules. | [Core](core/README.md) and [behavior comparison](core/BITCOIN-PARITY.md) |
+| Networking | The offline relay and the isolated native P2P build have separate network guards. | [Relay stability](core/STABILITY.md) and [private P2P](core/P2P-BUILD.md) |
+| Applications | The native explorer and wallet use local RPC adapters. A separate JavaScript demo uses a bundled ledger. | [Native explorer](native/README.md), [wallet](wallet/README.md) and [source guide](#source-guide) |
+
+**Current priorities** include handling a second tip change during a relay
+retry, testing wallet recovery and making short network experiments easier
+to reproduce. See [open tasks](https://github.com/blockchainjd/Qbit/issues?q=is%3Aopen+is%3Aissue+label%3A%22help+wanted%22)
+and the [progress thread](https://github.com/blockchainjd/Qbit/issues/1).
+No public launch or coin allocation has been decided.
+
 ## Public source · v0.12-dev.39
 
 This snapshot includes the private testnet source, build scripts, lab tools
 and test code. Use temporary keys and valueless test coins. The network
 experiments ran on isolated processes and virtual machines on one host.
 
-For the self-contained tests, use Node.js 24.8 or later in the 24.x series,
-Python 3.11+ and a POSIX shell. From the repository root, run
+For the self-contained tests, use Linux, Node.js 24.8 or later in the 24.x
+series, Python 3.11+, OpenSSL and a POSIX shell. From the repository root, run
 
 ```sh
 node --test --test-isolation=none --test-reporter=spec $(cat PUBLIC-TESTS.txt)
