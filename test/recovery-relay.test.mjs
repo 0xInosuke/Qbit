@@ -286,22 +286,23 @@ test('a cancelled primary can still supply the suffix missing from the alternate
   assert.deepEqual(target.submitted, source.ids.slice(1));
 });
 
-test('a second tip advance leaves the only retry open and counts its overlapping blocks', async t => {
+test('a second tip advance keeps one retry, counts the overlap and leaves the first idle poll empty', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const target = receiver();
   const source = branch(24);
   const slow = [];
   const release = Promise.withResolvers();
+  const heights = new Map([[A, 24], [B, 8], [C, 16]]);
+  let idleRequests;
   const pull = recoveryPuller({
-    rpc: target.rpc, hosts: [A, B, C], graceMs: 10,
+    rpc: target.rpc, hosts: [...heights.keys()], graceMs: 10,
     async fetchPage(host, locator, signal) {
-      if (host === B) return page(source, locator, 8);
-      if (host === C) {
-        await release.promise;
-        return page(source, locator, 16);
-      }
+      if (host === C) await release.promise;
+      const response = page(source, locator, heights.get(host));
+      if (idleRequests) idleRequests.push([host, locator[0], response.data.anchor]);
+      if (idleRequests || host !== A) return response;
       // Deliver valid headers to the real client but hold both bodies.
-      const { data, bytes } = page(source, locator);
+      const { data, bytes } = response;
       const reply = Object.assign(new Readable({ read() {} }), {
         statusCode: 200, complete: false,
         headers: { 'content-type': 'application/json', 'content-length': String(bytes) },
@@ -335,6 +336,20 @@ test('a second tip advance leaves the only retry open and counts its overlapping
   assert.equal(stats.sources[0].refreshed, true);
   assert.deepEqual([stats.received, stats.accepted, stats.duplicate, stats.staged], [32, 24, 8, 0]);
   assert.deepEqual(target.submitted, [...source.ids.slice(1, 17), ...source.ids.slice(9)]);
+  assert.deepEqual(target.active, source.ids);
+
+  // The first idle poll should still contact all sources and count only empty pages.
+  const submitted = target.submitted.slice();
+  idleRequests = [];
+  const idle = await pull();
+  const empty = { received: 0, accepted: 0, duplicate: 0, staged: 0 };
+  const sources = Array.from(heights, ([host, height]) => ({
+    host, ok: true, ...empty, bytes: page(source, [source.ids[height]], height).bytes,
+  }));
+  assert.deepEqual(idleRequests, Array.from(heights, ([host, height]) =>
+    [host, source.ids[24], source.ids[height]]));
+  assert.deepEqual(idle, { ...empty, sources, bytes: sources.reduce((n, row) => n + row.bytes, 0) });
+  assert.deepEqual(target.submitted, submitted);
   assert.deepEqual(target.active, source.ids);
 });
 

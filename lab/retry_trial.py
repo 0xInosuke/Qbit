@@ -1,4 +1,4 @@
-"""Advance the receiver twice while one slow source is allowed a single retry."""
+"""Verify one retry across two advances and the receiver's first idle poll."""
 import argparse
 import json
 from pathlib import Path
@@ -10,13 +10,17 @@ from body_trial import FILES, GUEST
 from refresh_suffix import seed
 
 
+def empty_bytes(initial, source):
+    page = dict(version=1, genesis=initial['tip'], anchor=source['tip'], anchorHeight=source['height'],
+                tip=source['tip'], tipHeight=source['height'], blocks=[])
+    return len(json.dumps(page, separators=(',', ':')).encode())
+
+
 def check_transfer(result, initial, first, second, sizes, released):
     prefix, middle, suffix = sizes
     # Reconstruct the 9-24 body size from B's independent 9-16 and 17-24
     # downloads. Drop the redundant JSON envelope and join the arrays.
-    envelope = dict(version=1, genesis=initial['tip'], anchor=second['tip'], anchorHeight=16,
-                    tip=second['tip'], tipHeight=16, blocks=[])
-    retry = middle + suffix - len(json.dumps(envelope, separators=(',', ':')).encode()) + 1
+    retry = middle + suffix - empty_bytes(initial, second) + 1
     require(released['cancelledBeforeBody'] is True and released['retryBytes'] == retry,
             'unexpected cancellation or retry size at A')
     attempts = [
@@ -35,6 +39,20 @@ def check_transfer(result, initial, first, second, sizes, released):
     expected = dict(sources=sources, bytes=prefix + middle + retry, received=32,
                     accepted=24, duplicate=8, staged=0)
     require(result['sync'] == expected, 'incorrect per-source or total counters')
+
+
+def check_idle(idle, initial, first, second, final):
+    same(final, idle)
+    require(idle['submissions'] == 0, 'idle poll submitted a block')
+    empty = dict(received=0, accepted=0, duplicate=0, staged=0)
+    attempts, sources = [], []
+    for name, tip in (('slow', final), ('prefix', first), ('middle', second)):
+        size = empty_bytes(initial, tip)
+        attempts.append(dict(source=name, anchor=final['tip'], replyAnchor=tip['tip'], bytes=size))
+        sources.append(dict(empty, host=name, ok=True, bytes=size))
+    require(idle['attempts'] == attempts, 'unexpected idle requests, anchors or response sizes')
+    expected = dict(empty, sources=sources, bytes=sum(row['bytes'] for row in sources))
+    require(idle['sync'] == expected, 'expected one successful empty page per source')
 
 
 def run(args):
@@ -63,11 +81,17 @@ def run(args):
         same(final, released)
         result = c.act('collect')
         same(final, result)
-        # B can only supply the middle eight until C has finished.
+        # Leave B at 16 until C has polled all three routes again.
+        before = c.act('audit')
+        same(final, before)
+        idle = c.act('idle')
+        check_idle(idle, initial, first, second, final)
         suffix = seed(b, second['tip'], final)
         check_transfer(result, initial, first, second, (prefix, middle, suffix), released)
         audits = [guest.act('audit') for guest in guests]
-        for row in audits:
+        require(result['boot'] == before['boot'] == idle['boot'] == audits[-1]['boot'],
+                'receiver restarted between pulls')
+        for row in [before, *audits]:
             same(final, row)
             require(row['verified'] is True and row['utxoHash'] == audits[0]['utxoHash'],
                     'active ledger verification failed')
