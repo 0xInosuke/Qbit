@@ -74,9 +74,7 @@ the first 16 blocks. C starts at genesis.
    At height 16 it checks that the retry body is still empty. The retry
    has no cancellation signal, so the new tip cannot trigger a third request.
 3. A releases the body. C counts blocks 9–16 again and accepts blocks
-   17–24. B then downloads the last eight blocks for an independent size
-   check. All three guests must agree on the tip, chainwork and UTXO
-   digest and pass `verifychain 4 0`.
+   17–24. B stays at 16 until C finishes its first idle poll.
 
 | Response at C | New blocks | Repeats | JSON body bytes |
 | --- | ---: | ---: | ---: |
@@ -90,6 +88,21 @@ The overlapping blocks are the cost of finishing the retry. The byte
 total excludes HTTP headers, requests, TLS and B's separate downloads.
 This short trial uses three isolated guests on one host. It leaves the
 default relay and the wire format unchanged.
+
+### First idle poll after the retry
+
+C reuses the same puller and offers height 24 first on all three routes.
+Each source must return one successful empty page anchored at its own tip.
+The live route at 24 returned 284 bytes, the snapshot at 8 returned 282,
+and B at 16 returned 284. The **850 JSON body bytes** contain no blocks.
+C submitted no blocks and kept the same tip, chainwork and UTXO digest.
+A missing response or failed request fails the check even if the block
+count is zero.
+
+B then downloads the last eight blocks for an independent size check.
+All three guests must agree on the ledger and pass `verifychain 4 0`.
+At height 24 the normal locator still includes heights 8 and 16, so this
+trial alone cannot show whether the receiver needs its saved checkpoints.
 
 Run the [self-contained test](../test/recovery-relay.test.mjs) with Node.js
 24. The second command also needs the pinned offline daemon, isolated VM

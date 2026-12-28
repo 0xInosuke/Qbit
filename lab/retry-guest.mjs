@@ -21,11 +21,11 @@ const live = 4719, snapshot = 4720;
 
 async function serve(rpc) {
   const held = [];
-  let prefix;
+  let prefix, atTip;
   const delayed = {
     host: link.host,
     createServer: handle => link.createServer((req, res) => {
-      if (req.socket.remoteAddress !== link.remotes[1]) return handle(req, res);
+      if (req.socket.remoteAddress !== link.remotes[1] || held.length >= 2) return handle(req, res);
       // Keep the transport's request checks and original JSON serializer.
       return handle(req, {
         get destroyed() { return res.destroyed; },
@@ -39,12 +39,17 @@ async function serve(rpc) {
   };
   const closeLive = await listenTransport({ link: delayed, port: live, serve: ids => blockBatch(rpc, ids) });
   const closeSnapshot = await listenTransport({ link, port: snapshot, serve(ids) {
-    assert.deepEqual(ids, [GENESIS]);
     assert.equal(prefix.tipHeight, 8);
+    if (ids.includes(prefix.tip)) return atTip;
+    assert.deepEqual(ids, [GENESIS]);
     return prefix;
   } });
   return {
-    async freeze() { prefix = await blockBatch(rpc, [GENESIS]); },
+    async freeze() {
+      // Capture both replies before A mines beyond the snapshot.
+      prefix = await blockBatch(rpc, [GENESIS]);
+      atTip = await blockBatch(rpc, [prefix.tip, GENESIS]);
+    },
     release() {
       assert.equal(held.length, 2);
       const [first, retry] = held;
@@ -67,6 +72,7 @@ function receive(rpc) {
   const headers = [initial, retry];
   const advanced = Promise.withResolvers();
   const attempts = [];
+  let idle;
   const observed = {
     host: link.host,
     forPeer: host => ({
@@ -84,6 +90,7 @@ function receive(rpc) {
     // the scheduler takes the middle source's locator.
     hosts: Object.keys(routes), graceMs: 5000,
     async rpc(method, ...args) {
+      if (idle && method === 'submitblock') idle.submissions++;
       const result = await rpc(method, ...args);
       if (method === 'getblockchaininfo' && result.blocks === 16) advanced.resolve();
       return result;
@@ -93,17 +100,19 @@ function receive(rpc) {
       if (source === 'prefix') await initial.promise;
       if (source === 'middle') await retry.promise;
       const row = { source, anchor: locator[0], bytes: 0 };
-      if (source === 'slow') {
+      const delayed = source === 'slow' && !idle;
+      if (delayed) {
         // Height 16 can be visible before the puller finishes updating
         // its locator. Check the retry's cancellation boundary directly.
         row.cancellable = signal !== undefined;
         assert.equal(row.cancellable, attempts.length === 0);
       }
-      attempts.push(row);
+      (idle?.attempts ?? attempts).push(row);
       const [host, port] = routes[source];
       try {
-        const page = await requestFreshBlocks(source === 'slow' ? observed : link, host, port, locator, signal);
+        const page = await requestFreshBlocks(delayed ? observed : link, host, port, locator, signal);
         row.bytes = page.bytes;
+        if (idle) row.replyAnchor = page.data.anchor;
         return page;
       } catch (error) {
         row.cancelled = error instanceof StaleLocatorError && signal?.aborted === true;
@@ -124,6 +133,14 @@ function receive(rpc) {
       return { retryBodyPending: true };
     },
     result,
+    async poll() {
+      // Preserve the puller's preferred source and per-source checkpoints.
+      await result;
+      assert.equal(idle, undefined);
+      idle = { attempts: [], submissions: 0 };
+      idle.sync = await pull();
+      return idle;
+    },
   };
 }
 
@@ -162,6 +179,7 @@ async function run() {
         break;
       case 'release': details = server.release(); break;
       case 'collect': details = await transfer.result; break;
+      case 'idle': details = await transfer.poll(); break;
       case 'audit': {
         await verifyLab(rpc);
         const verified = await node.rpc('verifychain', 4, 0);
