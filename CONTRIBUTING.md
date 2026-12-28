@@ -57,6 +57,23 @@ owned by you or root. For example, in a private home directory run
 `export TMPDIR="$(mktemp -d "$HOME/qbit-tests.XXXXXXXX")"` and repeat
 the test. Keep the wallet's ownership and permission checks enabled.
 
+### Run one public test
+
+To run a single public test while you work, first confirm that the test file is listed in `PUBLIC-TESTS.txt`. This narrows the [full public test command](#check-your-work) above to one file, keeping `--test-isolation=none`:
+
+```sh
+grep -Fx 'test/difficulty.test.mjs' PUBLIC-TESTS.txt
+node --test --test-isolation=none --test-reporter=spec test/difficulty.test.mjs
+```
+
+To run just one named test in that file, add `--test-name-pattern` with part of its name:
+
+```sh
+node --test --test-isolation=none --test-reporter=spec --test-name-pattern='targets include partial nibbles' test/difficulty.test.mjs
+```
+
+Check the summary, not just the exit status. A successful match lists the named test with a tick and reports `tests 1` and `pass 1`. If the pattern matches nothing, no named test is listed and the summary reports `tests 0` and `pass 0`, even though the command still exits successfully. Replace the file and pattern with the public test you are investigating. Do not run unfiltered `npm test` unless you have the matching local archive.
+
 ## Submit a pull request
 
 - Review `git status --short` and `git diff --cached`. Exclude credentials, wallets, transaction exports, logs, machine-specific paths, private network details and raw run records.
