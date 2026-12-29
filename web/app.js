@@ -208,6 +208,30 @@ $('tabMine').onclick = () => setMode('mine');
 $('queue').onchange = () => setMode('send');
 $('from').onchange = updateAvailable;
 $('max').onclick = () => { $('amount').value = available(); };
+async function refreshResources() {
+  const button = $('refreshResources');
+  button.disabled = true;
+  try {
+    const response = await fetch('/api/resources', { signal: AbortSignal.timeout(5000) });
+    if (!response.ok) throw new Error();
+    const { rssMiB, cpuSeconds, uptimeSeconds } = await response.json();
+    if (![rssMiB, cpuSeconds, uptimeSeconds].every(n => Number.isFinite(n) && n >= 0)) {
+      throw new Error();
+    }
+    $('rss').textContent = rssMiB.toFixed(1) + ' MiB';
+    $('cpu').textContent = cpuSeconds.toFixed(2) + ' s';
+    $('uptime').textContent = Math.floor(uptimeSeconds).toLocaleString('en-US') + ' s';
+    $('resourceMessage').hidden = true;
+    $('resourceValues').hidden = false;
+  } catch {
+    $('resourceValues').hidden = true;
+    $('resourceMessage').textContent = 'Resource data unavailable. Try refreshing again.';
+    $('resourceMessage').hidden = false;
+  } finally {
+    button.disabled = false;
+  }
+}
+$('refreshResources').onclick = refreshResources;
 $('refreshBtn').onclick = () => request();
 $('verifyBtn').onclick = () => request('verify');
 $('connectBtn').onclick = () => request(node().online ? 'offline' : 'online');
@@ -247,3 +271,4 @@ document.addEventListener('click', async e => {
   }
 });
 request();
+refreshResources();

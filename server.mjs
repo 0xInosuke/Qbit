@@ -164,6 +164,14 @@ export function localServer() {
       return json(403, { error: 'Use the local address to access this page' });
     }
     if (req.method === 'GET') {
+      if (req.url === '/api/resources') {
+        const { user, system } = process.cpuUsage();
+        return json(200, {
+          rssMiB: process.memoryUsage.rss() / (1024 * 1024),
+          cpuSeconds: (user + system) / 1_000_000,
+          uptimeSeconds: process.uptime(),
+        });
+      }
       if (req.url === '/api/state') return json(200, lab.state());
       if (/^\/api\/export\/[ABC]$/.test(req.url)) {
         const name = req.url.at(-1);

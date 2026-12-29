@@ -61,6 +61,11 @@ h1{font-size:26px;letter-spacing:-.6px}
 h2{font-size:17px}
 h3,.block-id{font-size:14px}
 .subtitle h2{margin-right:auto}
+.resources .subtitle{flex-wrap:wrap}
+.resources dl,#resourceMessage{margin:14px 0 0;padding-top:12px;border-top:1px solid var(--line)}
+.resources dl{display:grid;grid-template-columns:1fr auto;gap:8px}
+.resources dt{color:var(--grey)}
+.resources dd{margin:0;text-align:right;font-weight:600}
 .pool{padding-block:15px}
 .pool-size{font-size:13px;color:var(--blue);background:#edf3ff;border-radius:6px;padding:4px 10px}
 #pending{max-height:220px;overflow:auto}
@@ -139,6 +144,7 @@ select,.amount{width:100%;height:40px;border:1px solid #d3dcec;border-radius:8px
 .hero{order:2}
 .accounts{order:3}
 #transfer{order:4}
+.resources{order:5}
 .pool{order:5}
 .explorer{order:6}
 .heading{gap:4px;flex-direction:column;align-items:flex-start;margin:20px 0}
