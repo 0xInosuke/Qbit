@@ -50,6 +50,22 @@ node --test --test-isolation=none --test-reporter=spec $(cat PUBLIC-TESTS.txt)
 The [public list](PUBLIC-TESTS.txt) passed 523 tests for dev.42. Unfiltered
 test discovery also selects replays that need the private run archive.
 
+### Check three local JavaScript peers
+
+From the repository root on Linux, run:
+
+```sh
+node lab/peer-stability.mjs --rounds 3
+```
+
+Three loopback processes use OS-assigned ports and separate temporary ledgers.
+Each round takes a different peer offline, restarts the other two to mine and
+pull one block, then restarts the missing peer from its ledger to catch up.
+All three must agree on height, tip and cumulative work. A successful run prints
+`{"peers":3,"rounds":3,"recoveries":3}`. Use 1–30 rounds and a whole-run
+`--timeout-ms` of 1–300000 (default 60000). Failure, timeout or interruption
+exits nonzero. Cleanup stops the children and removes the temporary ledgers.
+
 ### Build the offline node
 
 Install the [Core build prerequisites](core/README.md#run-the-checks) first.

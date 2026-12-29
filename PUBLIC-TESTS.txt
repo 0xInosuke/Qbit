@@ -39,6 +39,7 @@ test/payment-spend.test.mjs
 test/payment-status.test.mjs
 test/payment-wire.test.mjs
 test/peer-e2e.test.mjs
+test/peer-stability.test.mjs
 test/peer-work.test.mjs
 test/pool-reorg.test.mjs
 test/pool-state.test.mjs
