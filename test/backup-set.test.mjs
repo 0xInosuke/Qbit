@@ -241,6 +241,40 @@ test('incomplete manifest writes cannot be verified or replaced by another backu
   await assert.rejects(create(),rejected);
 });
 
+test('an interrupted reservation copy preserves the partial book and can restart in a fresh root',async t=>{
+  const {home,dir,copy,book,database,create}=fixture(t);
+  const result=await create();
+  const target=join(copy,'qbit-requests');
+  const complete=first.address+'.json',partial=other.address+'.json';
+  const write=fs.writeFileSync;
+  const failed=t.mock.method(fs,'writeFileSync',(fd,...args)=>{
+    if (typeof fd==='number' && fs.readlinkSync('/proc/self/fd/'+fd)===join(target,partial)) {
+      fs.writeSync(fd,'{');
+      throw new Error('interrupted reservation write');
+    }
+    return write(fd,...args);
+  });
+  try { assert.throws(()=>copySet(dir,result.fingerprint,copy),rejected); }
+  finally { failed.mock.restore(); }
+
+  const checkPartial=()=>{
+    assert.deepEqual(fs.readdirSync(copy),['qbit-requests']);
+    assert.deepEqual(fs.readdirSync(target).sort(),[complete,partial]);
+    assert.deepEqual(fs.readFileSync(join(target,complete)),fs.readFileSync(join(book,complete)));
+    assert.equal(fs.readFileSync(join(target,partial),'utf8'),'{');
+  };
+  checkPartial();
+  assert.throws(()=>copySet(dir,result.fingerprint,copy),rejected);
+  checkPartial();
+  assert.deepEqual(verifySet(dir,result.fingerprint),result);
+
+  const retry=join(home,'retry');
+  mkdir(retry);
+  assert.deepEqual(copySet(dir,result.fingerprint,retry),result);
+  assert.deepEqual(fs.readFileSync(join(retry,'wallet.dat')),fs.readFileSync(database));
+  assert.deepEqual(listReservations(retry),reservations);
+});
+
 test('copy rechecks written bytes, preserves the source and refuses to reuse a partial target',async t=>{
   const {dir,copy,create}=fixture(t);
   const result=await create();
