@@ -286,7 +286,8 @@
       clearTimeout(expiry);
       if (snapshot) {
         setState('Stale', 'Showing last known balances. ' +
-          'Signing key status is unknown.');
+          'Signing key status is unknown. Confirmations are unavailable. ' +
+          'This page retries automatically while visible. Select Refresh to retry sooner.');
       } else {
         setState('Offline', 'Wallet unavailable. Check the private node and wallet. Retrying automatically.');
       }
