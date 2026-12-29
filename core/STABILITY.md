@@ -74,7 +74,7 @@ the first 16 blocks. C starts at genesis.
    At height 16 it checks that the retry body is still empty. The retry
    has no cancellation signal, so the new tip cannot trigger a third request.
 3. A releases the body. C counts blocks 9–16 again and accepts blocks
-   17–24. B stays at 16 until C finishes its first idle poll.
+   17–24. B stays at 16 through the idle poll and the next advance.
 
 | Response at C | New blocks | Repeats | JSON body bytes |
 | --- | ---: | ---: | ---: |
@@ -99,10 +99,28 @@ C submitted no blocks and kept the same tip, chainwork and UTXO digest.
 A missing response or failed request fails the check even if the block
 count is zero.
 
-B then downloads the last eight blocks for an independent size check.
-All three guests must agree on the ledger and pass `verifychain 4 0`.
-At height 24 the normal locator still includes heights 8 and 16, so this
-trial alone cannot show whether the receiver needs its saved checkpoints.
+### Nine new blocks after the idle poll
+
+A mines blocks 25–33. C requests them from height 24 using the same
+puller. For each submission C records the resulting active tip. Those
+nine tips must match the nine hashes returned by A in order.
+
+The ordinary locator at 24 already includes heights 8 and 16. At 33 it
+omits both. C now offers height 33 first and inserts just the relevant
+saved checkpoint second on each lagging route. The trial compares both
+outgoing locators with A's ordinary locator and checks the reply anchors.
+
+| Source | Reply anchor height | Blocks received by C | JSON body bytes |
+| --- | ---: | ---: | ---: |
+| A, live | 24 | 9 | 4,774 |
+| A, snapshot | 8 | 0 | 282 |
+| B | 16 | 0 | 284 |
+| **Total** | | **9** | **5,340** |
+
+C accepted all nine blocks with zero repeats or staged blocks in this
+poll. The eight repeats in the initial retry remain counted separately.
+Only then does B download blocks 17–33 from A. All three guests must
+agree on the tip, chainwork and UTXO digest and pass `verifychain 4 0`.
 
 Run the [self-contained test](../test/recovery-relay.test.mjs) with Node.js
 24. The second command also needs the pinned offline daemon, isolated VM
