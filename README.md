@@ -7,6 +7,8 @@ with Bitcoin Core 32.1 block validation, transaction relay and wallet recovery.
 **Use disposable keys and valueless test coins only.** Keep RPC on loopback.
 Never point a test at a production wallet, a Bitcoin data directory or a public peer.
 
+[Set up QBIT on Ubuntu 24.04 and verify the bundled example](docs/linux-setup.md)
+
 [Contribute](CONTRIBUTING.md) · [Good first issues](https://github.com/blockchainjd/Qbit/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) · [Development log](PROGRESS.md) · [Security](SECURITY.md) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 ## Current status
