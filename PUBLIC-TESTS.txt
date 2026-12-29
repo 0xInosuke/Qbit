@@ -7,6 +7,7 @@ test/demo-lab.test.mjs
 test/difficulty.test.mjs
 test/explorer-http.test.mjs
 test/explorer-index.test.mjs
+test/explorer-search.test.mjs
 test/explorer-source.test.mjs
 test/interrupt-recovery.test.mjs
 test/keypath-domain.test.mjs

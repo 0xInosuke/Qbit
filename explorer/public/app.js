@@ -248,10 +248,29 @@ async function control(action) {
 }
 $('auto').onclick=()=>control(info.auto?'pause':'resume');
 $('mine').onclick=()=>control('mine');
+function searchHint(value){
+  if(!value) return 'Enter a block height, hash, transaction ID or address.';
+  if(/^#?\d{1,16}$/.test(value)) return '';
+  if(/^[\da-f]{1,63}$/i.test(value)) return 'Enter all 64 hexadecimal characters of the hash or transaction ID.';
+  if(value.startsWith('qdev1') && value.length<77) return 'Enter the full qdev1 address, including all 72 characters after the prefix.';
+  return '';
+}
+function clearSearchHint(){
+  $('search-hint').textContent='';
+  $('query').removeAttribute('aria-invalid');
+}
+$('query').oninput=clearSearchHint;
 $('search').onsubmit=e=>{
   e.preventDefault();
   const value=$('query').value.trim();
-  if(!value){$('query').focus();return;}
+  const hint=searchHint(value);
+  if(hint){
+    $('search-hint').textContent=hint;
+    $('query').setAttribute('aria-invalid','true');
+    $('query').focus();
+    return;
+  }
+  clearSearchHint();
   const path=href(value);
   if(path===location.hash) refresh();
   else location.hash=path;
@@ -273,6 +292,7 @@ document.addEventListener('click',async e=>{
   if(row)location.hash=href(row.dataset.open);
 });
 function navigate(){
+  clearSearchHint();
   clearTimeout(noticeTimer);
   $('toast').hidden=true;
   $('query').value=route().q??'';
