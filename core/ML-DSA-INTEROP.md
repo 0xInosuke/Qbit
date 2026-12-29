@@ -9,6 +9,27 @@ This lab keeps QBIT's existing transaction format, native wallet, OpenSSL
 provider, network restrictions and Bitcoin economic rules. It adds no
 dependency to payment signing or validation. The JDK is an optional test peer.
 
+## Compare both Java launch modes offline
+
+Use Node.js 24.x (24.8 or later) and an optional full JDK 25 with the standard
+SUN provider. Check that both tools on `PATH` report version 25, then run from
+the repository root:
+
+```sh
+java -version
+javac -version
+node --test test/keypath-domain.test.mjs test/mldsa-offline.test.mjs
+```
+
+Look for passing **Java source launcher** and **compiled Java classes** subtests.
+Each runs the synthetic probe once, checks both Node witnesses and verifies a
+fresh Java signature in Node. The test compares verdict counts across runs.
+It removes the temporary class directory afterward and needs no daemon,
+network or private records.
+
+This test stays outside `PUBLIC-TESTS.txt`. A missing tool or another major
+version produces an explicit skip. Compilation or probe errors fail the test.
+
 ## Check the recorded trial
 
 From the project root, use Node 24.8 or later in the 24 series.
