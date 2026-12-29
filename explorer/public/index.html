@@ -41,11 +41,14 @@
   <section class="hero">
     <div class="hero-content">
       <div class="headline"><h1>QBIT Explorer</h1><span class="status" id="status" role="status">Connecting</span></div>
-      <form role="search" id="search">
-        <svg><use href="#i-search"/></svg>
-        <input id="query" type="search" aria-label="Block height, block hash, transaction ID or address" maxlength="128" autocomplete="off" spellcheck="false" placeholder="Search by block height, hash, transaction ID or address" required>
-        <button aria-label="Search"><svg><use href="#i-arrow"/></svg></button>
-      </form>
+      <div class="search-field">
+        <form role="search" id="search">
+          <svg><use href="#i-search"/></svg>
+          <input id="query" type="search" aria-label="Block height, block hash, transaction ID or address" aria-describedby="search-hint" maxlength="128" autocomplete="off" spellcheck="false" placeholder="Search by block height, hash, transaction ID or address" required>
+          <button aria-label="Search"><svg><use href="#i-arrow"/></svg></button>
+        </form>
+        <div id="search-hint" role="status"></div>
+      </div>
       <div id="examples"></div>
     </div>
   </section>
