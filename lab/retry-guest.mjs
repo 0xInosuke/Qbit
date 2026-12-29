@@ -1,6 +1,7 @@
 // Three guest identities, three sources. A also offers its height-eight
 // snapshot on a second port. Both A routes use the same pinned identity.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { hostname, release } from 'node:os';
@@ -8,16 +9,40 @@ import { createInterface } from 'node:readline';
 import { loadLink } from '../link.mjs';
 import { start } from '../core/test-core.mjs';
 import { relayRpc } from '../core/relay-cli.mjs';
-import { GENESIS, blockBatch, locatorFor, verifyLab } from '../core/private-relay.mjs';
+import { GENESIS, applyBatch, blockBatch, locatorFor, verifyLab } from '../core/private-relay.mjs';
 import { recoveryPuller } from '../core/recovery-relay.mjs';
 import { requestFreshBlocks } from '../core/body-refresh.mjs';
 import { listenTransport, StaleLocatorError } from '../core/relay-transport.mjs';
 
 const id = hostname().slice(-1);
-// B uses the previous guest's ordinary seeding, serving and audit commands.
-if (id === 'B') await import('./body-guest.mjs');
 const link = loadLink('/link');
 const live = 4719, snapshot = 4720;
+const offline = () => !(Number(readFileSync('/sys/class/net/eth0/flags')) & 1);
+
+// Keep B's daemon and relay alive when its isolated guest interface goes down.
+async function laggingSource(rpc) {
+  let replies;
+  const close = await listenTransport({ link, port: live, async serve(locator) {
+    const page = await blockBatch(rpc, locator);
+    replies?.push({ locator, anchor: page.anchor, blocks: page.blocks.length });
+    return page;
+  } });
+  return {
+    close,
+    network(down) {
+      assert.equal(offline(), !down);
+      if (down) replies = [];
+      execFileSync('/bin/ip', ['link', 'set', 'eth0', down ? 'down' : 'up']);
+      return { offline: offline(), replies };
+    },
+    async seed() {
+      const locator = await locatorFor(rpc);
+      const { data, bytes } = await requestFreshBlocks(link, link.remotes[0], live, locator);
+      const { accepted, duplicate, staged } = await applyBatch(rpc, locator, data);
+      return { anchor: data.anchor, bytes, received: data.blocks.length, accepted, duplicate, staged, replies };
+    },
+  };
+}
 
 async function serve(rpc) {
   const held = [];
@@ -137,11 +162,11 @@ function receive(rpc) {
       return { retryBodyPending: true };
     },
     result,
-    async poll(growth) {
+    async poll(trace) {
       // Preserve the puller's preferred source and per-source checkpoints.
       await result;
       poll = { attempts: [], submissions: 0 };
-      if (growth) poll.tips = [];
+      if (trace) poll.tips = [];
       poll.sync = await pull();
       return poll;
     },
@@ -153,7 +178,7 @@ async function run() {
   const node = await start('/bin/qbitd', '/data');
   const rpc = relayRpc('/data', node.port);
   await verifyLab(rpc);
-  const server = id === 'A' ? await serve(rpc) : undefined;
+  const server = id === 'A' ? await serve(rpc) : id === 'B' ? await laggingSource(rpc) : undefined;
   let transfer;
   async function emit(event, details) {
     const { blocks: height, bestblockhash: tip, chainwork } = await rpc('getblockchaininfo');
@@ -165,7 +190,7 @@ async function run() {
     console.log('QBIT ' + JSON.stringify({ id, boot, event, height, tip, chainwork, pending, ...details }));
   }
   await emit('ready', { kernel: release(), node: process.version, core: node.version,
-    ip: link.host, peers: link.remotes, offline: !(Number(readFileSync('/sys/class/net/eth0/flags')) & 1) });
+    ip: link.host, peers: link.remotes, offline: offline() });
   for await (const command of createInterface({ input: process.stdin, terminal: false })) {
     let details;
     switch (command) {
@@ -184,6 +209,9 @@ async function run() {
         }
         break;
       }
+      case 'seed': details = await server.seed(); break;
+      case 'disconnect':
+      case 'reconnect': details = server.network(command === 'disconnect'); break;
       case 'pull':
         assert.ok(id === 'C' && !transfer);
         transfer = receive(rpc);
@@ -192,7 +220,9 @@ async function run() {
       case 'release': details = server.release(); break;
       case 'collect': details = await transfer.result; break;
       case 'idle':
-      case 'growth': details = await transfer.poll(command === 'growth'); break;
+      case 'growth':
+      case 'outage':
+      case 'recovered': details = await transfer.poll(command !== 'idle'); break;
       case 'audit': {
         await verifyLab(rpc);
         const verified = await node.rpc('verifychain', 4, 0);

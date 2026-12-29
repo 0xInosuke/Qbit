@@ -1,4 +1,4 @@
-"""Verify one retry, an idle poll and nine new blocks with two lagging sources."""
+"""Verify a bounded retry and a lagging source's return on the same puller."""
 import argparse
 import json
 from pathlib import Path
@@ -6,7 +6,7 @@ import sys
 
 sys.dont_write_bytecode = True
 from cluster import Cluster, ROOT, digest, require, same
-from body_trial import FILES, GUEST
+from body_trial import FILES
 from refresh_suffix import seed
 
 
@@ -41,18 +41,30 @@ def check_transfer(result, initial, first, second, sizes, released):
     require(result['sync'] == expected, 'incorrect per-source or total counters')
 
 
-def check_idle(idle, initial, first, second, final):
+def check_idle(idle, initial, first, second, final, *, disconnected=False):
     same(final, idle)
     require(idle['submissions'] == 0, 'idle poll submitted a block')
+    if 'base' in final:
+        require(idle['tips'] == [], 'unexpected change of tip')
     empty = dict(received=0, accepted=0, duplicate=0, staged=0)
     attempts, sources = [], []
     for name, tip in (('slow', final), ('prefix', first), ('middle', second)):
-        size = empty_bytes(initial, tip)
-        attempts.append(dict(source=name, anchor=final['tip'], replyAnchor=tip['tip'], bytes=size))
-        sources.append(dict(empty, host=name, ok=True, bytes=size))
+        missing = disconnected and name == 'middle'
+        size = 0 if missing else empty_bytes(initial, tip)
+        attempt = dict(source=name, anchor=final['tip'], bytes=size)
+        source = dict(empty, host=name, ok=not missing, bytes=size)
+        if 'base' in final and name != 'slow':
+            attempt['locator'] = [final['tip'], tip['tip'], *final['base'][1:]]
+        if missing:
+            attempt['cancelled'] = False
+            source['error'] = 'peer unavailable'
+        else:
+            attempt['replyAnchor'] = tip['tip']
+        attempts.append(attempt)
+        sources.append(source)
     require(idle['attempts'] == attempts, 'unexpected idle requests, anchors or response sizes')
     expected = dict(empty, sources=sources, bytes=sum(row['bytes'] for row in sources))
-    require(idle['sync'] == expected, 'expected one successful empty page per source')
+    require(idle['sync'] == expected, 'unexpected source status or nonempty idle page')
 
 
 def check_growth(growth, initial, first, second, final, extended):
@@ -77,16 +89,35 @@ def check_growth(growth, initial, first, second, final, extended):
             'expected one nine-block response and two successful empty pages')
 
 
+def check_reconnect(initial, first, second, extended, before, down, outage, up, recovered, catchup):
+    same(extended, before)
+    require(before['verified'] is True, 'unverified receiver before outage')
+    for row, offline in ((down, True), (up, False)):
+        same(second, row)
+        require(row['boot'] == down['boot'] and row['offline'] is offline and row['replies'] == [],
+                'B restarted, reported the wrong link state or served during the outage')
+    check_idle(outage, initial, first, second, extended, disconnected=True)
+    check_idle(recovered, initial, first, second, extended)
+    require(before['boot'] == outage['boot'] == recovered['boot'], 'receiver restarted during outage')
+    request = next(row for row in recovered['attempts'] if row['source'] == 'middle')
+    require(catchup['replies'] == [dict(locator=request['locator'], anchor=second['tip'], blocks=0)],
+            'B did not serve exactly one matching empty page after reconnecting')
+    same(extended, catchup)
+    require(catchup['boot'] == down['boot'] and catchup['anchor'] == second['tip'] and
+            catchup['received'] == catchup['accepted'] == 17 and
+            catchup['duplicate'] == catchup['staged'] == 0, 'wrong catch-up at B')
+
+
 def run(args):
     expected = json.loads((ROOT / 'evidence/v0.8/stability.json').read_bytes())['daemon_sha256']
     require(digest(args.binary) == expected, 'expected the pinned offline daemon')
-    modules = [*FILES, GUEST, 'lab/body_trial.py']
+    modules = [*FILES, 'lab/body_trial.py']
     with Cluster(args.tools, args.binary, 'lab/retry-guest.mjs', modules, args.report) as lab:
         require(lab.daemon == expected, 'daemon changed before launch')
         a, b, c = guests = [lab.boot(name) for name in 'ABC']
-        initial, *others = map(lab.ready, guests)
+        initial, ready_b, ready_c = map(lab.ready, guests)
         require(initial['height'] == initial['pending'] == 0, 'expected empty chain')
-        for row in others:
+        for row in (ready_b, ready_c):
             same(initial, row)
         first = a.act('mine')
         prefix = seed(b, initial['tip'], first)
@@ -103,7 +134,7 @@ def run(args):
         same(final, released)
         result = c.act('collect')
         same(final, result)
-        # Keep B at 16 through both polls on the same receiver.
+        # Keep B at 16 until C has contacted it again after the outage.
         before = c.act('audit')
         same(final, before)
         idle = c.act('idle')
@@ -115,17 +146,22 @@ def run(args):
         extended = a.act('extend')
         growth = c.act('growth')
         check_growth(growth, initial, first, second, final, extended)
+        stable = c.act('audit')
+        down = b.act('disconnect')
+        require(down['boot'] == ready_b['boot'] and down['offline'] is True, 'B did not disconnect')
+        outage = c.act('outage')
+        up = b.act('reconnect')
+        recovered = c.act('recovered')
         catchup = b.act('seed')
-        same(extended, catchup)
-        require(catchup['anchor'] == second['tip'] and catchup['accepted'] == 17 and
-                catchup['duplicate'] == catchup['staged'] == 0, 'wrong catch-up at B')
+        check_reconnect(initial, first, second, extended, stable, down, outage, up, recovered, catchup)
         # Split B's 17-33 response at 24. Restore one envelope and drop the
         # comma between the two ranges to recover the original 17-24 size.
         suffix = catchup['bytes'] - extended['bytes'] + empty_bytes(initial, final) - 1
         check_transfer(result, initial, first, second, (prefix, middle, suffix), released)
         audits = [guest.act('audit') for guest in guests]
-        require(all(row['boot'] == result['boot'] for row in (before, idle, after, growth, audits[-1])),
+        require(all(row['boot'] == result['boot'] for row in (before, idle, after, growth, stable, audits[-1])),
                 'receiver restarted between pulls')
+        require(stable['utxoHash'] == audits[-1]['utxoHash'], 'receiver ledger changed across outage')
         for row in audits:
             same(extended, row)
             require(row['verified'] is True and row['utxoHash'] == audits[0]['utxoHash'],

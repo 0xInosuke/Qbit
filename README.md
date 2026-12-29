@@ -13,7 +13,7 @@ Never point a test at a production wallet, a Bitcoin data directory or a public 
 
 ## Current status
 
-The public source is **v0.12-dev.42**. The native node adds an experimental
+The public source is **v0.12-dev.43**. The native node adds an experimental
 witness-v2 spending path to Bitcoin Core 32.1. See the [Bitcoin behavior
 comparison](core/BITCOIN-PARITY.md) and the [public ML-DSA-65 verification
 cases](test-support/ml-dsa-65/README.md).
@@ -25,6 +25,8 @@ cases](test-support/ml-dsa-65/README.md).
   downloaded no blocks from three responding sources. On the
   [next advance](core/STABILITY.md#nine-new-blocks-after-the-idle-poll)
   the receiver downloaded only blocks 25–33, with no repeats.
+  After a [link outage](core/STABILITY.md#reconnect-a-lagging-source),
+  the lagging node reconnected and fetched only its 17 missing blocks.
 - The [native P2P build](core/P2P-BUILD.md) uses loopback sockets and pinned
   TLS links between isolated guests. Payment and recovery trials used
   processes or virtual machines on one physical host.
@@ -47,7 +49,7 @@ require no npm installation, native binaries or private records.
 node --test --test-isolation=none --test-reporter=spec $(cat PUBLIC-TESTS.txt)
 ```
 
-The [public list](PUBLIC-TESTS.txt) passed 523 tests for dev.42. Unfiltered
+The [public list](PUBLIC-TESTS.txt) passed 528 tests for dev.43. Unfiltered
 test discovery also selects replays that need the private run archive.
 
 ### Build the offline node
