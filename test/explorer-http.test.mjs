@@ -36,6 +36,24 @@ async function start(t, options) {
   return { base, get, view, post, headers, server };
 }
 
+test('raw inspector serves only verified records from the requested block', async t => {
+  const { base, get, view } = await start(t, { auto:false });
+  const blocks = await get('/api/ledger');
+  const block = blocks.find(b => b.transactions.length);
+  const tx = block.transactions[0], id = txid(tx);
+  const path = '/api/raw/' + block.hash;
+  assert.deepEqual(await get(path), block);
+  assert.deepEqual(await get(path + '/' + id), tx);
+  for (const q of [id, block.hash]) {
+    assert.doesNotMatch(JSON.stringify(await view({ q })), /publicKey|signature|privateKey/);
+  }
+  for (const key of [blocks[0].hash + '/' + id, '0'.repeat(64)]) {
+    const response = await fetch(base + '/api/raw/' + key);
+    assert.equal(response.status, 404);
+    assert.doesNotMatch(await response.text(), /publicKey|signature/);
+  }
+});
+
 async function waitFor(view, accept) {
   const deadline = Date.now() + 5000;
   do {

@@ -35,6 +35,7 @@ export class ExplorerIndex {
   #blocks = [];
   #transactions = [];
   #byHash = new Map();
+  #records = new WeakMap();
   #byId = new Map();
   #accounts = new Map();
 
@@ -59,6 +60,14 @@ export class ExplorerIndex {
   }
 
   get txCount() { return this.#transactions.length; }
+
+  // Bind every request to its block, even if a payment moves during a reorg.
+  record(hash, id) {
+    const item = this.#byHash.get(hash);
+    if (!item) return;
+    const block = this.#records.get(item);
+    return structuredClone(id === undefined ? block : block.transactions[item.txids.indexOf(id)]);
+  }
 
   blocks(offset = 0, limit = 10) { return newest(this.#blocks, offset, limit); }
   transactions(offset = 0, limit = 10) { return newest(this.#transactions, offset, limit); }
@@ -105,6 +114,7 @@ export class ExplorerIndex {
     });
     this.#blocks.push(item);
     this.#byHash.set(hash, item);
+    this.#records.set(item, block);
     if (reward > 0) {
       const a = this.#account(miner);
       a.mined += BigInt(reward);

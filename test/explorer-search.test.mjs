@@ -22,18 +22,41 @@ function explorer() {
     getElementById: id => elements[id],
     addEventListener(name, handler) { handlers[name] = handler; },
   };
-  runInNewContext(source, {
+  const context = {
     document, location, URLSearchParams, AbortController, AbortSignal,
     window: { addEventListener: document.addEventListener, scrollTo() {} },
     ResizeObserver: class { observe() {} }, clearTimeout, setInterval() {},
     fetch(url) { requests.push(url); return new Promise(() => {}); },
-  });
+  };
+  runInNewContext(source, context);
   function submit(value) {
     query.value = value;
     search.onsubmit({ preventDefault() {} });
   }
-  return { query, hint, location, handlers, document, requests, submit };
+  return { query, hint, location, handlers, document, requests, submit, context };
 }
+
+test('inspector copies the displayed encoding and downloads the original JSON', async () => {
+  const tx = { publicKey:'AAE=', signature:'/wA=' };
+  const select = {}, encoded = {}, raw = {}, button = {}, a = { click() {} };
+  const nodes = { select, '.encoded':encoded, '.raw':raw, '.download':button };
+  const container = { querySelector: selector => nodes[selector] };
+  let download;
+  const { context } = explorer();
+  context.document.createElement=()=>a;
+  Object.assign(context, { atob, Blob, setTimeout() {},
+    URL:{ createObjectURL(blob) { download=blob; return 'blob:test'; } } });
+  context.showRecord(container, tx, 'test');
+  assert.match(encoded.innerHTML, /Signature · 2 bytes.*data-copy="\/wA="/);
+  select.value='Hex';
+  select.onchange();
+  assert.match(encoded.innerHTML, /data-copy="0001"/);
+  assert.match(encoded.innerHTML, /data-copy="ff00"/);
+  button.onclick();
+  assert.equal(a.download,'qbit-test.json');
+  assert.deepEqual(JSON.parse(await download.text()), tx);
+  assert.equal(raw.textContent, await download.text());
+});
 
 test('incomplete searches keep focus and text without changing the route or fetching', () => {
   const { query, hint, location, document, requests, submit } = explorer();
