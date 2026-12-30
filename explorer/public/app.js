@@ -107,6 +107,73 @@ function txView(t) {
     field('Signature','ML-DSA-65 · Verified')+
     field('Inputs',t.inputs.map(input=>fullId(input,'input')).join('')),confirmCount(t));
 }
+function paymentFlow(t) {
+  const inputs=t.inputs.map(input=>'<div class="mono">'+esc(input)+'</div>').join('');
+  const outputs=t.outputs.map((o,i)=>'<div>#'+i+' · '+(o.address===t.from?'Change / self':'Recipient')+
+    ' · <b>'+money(o.value)+'</b><br>'+addressLink(o.address)+'</div>').join('');
+  return '<div class="flow"><div><strong>Inputs</strong>'+inputs+'</div>'+
+    '<span aria-hidden="true">→</span><div><strong>Outputs</strong>'+outputs+'</div></div>';
+}
+function encodedField(name,base64,hex) {
+  const bytes=atob(base64);
+  const value=hex ? Array.from(bytes,c=>c.charCodeAt(0).toString(16).padStart(2,'0')).join('') : base64;
+  return '<div class="record-title">'+name+' · '+count(bytes.length,'byte')+copy(value,name.toLowerCase())+
+    '</div><pre tabindex="0">'+esc(value)+'</pre>';
+}
+function showRecord(container,record,id) {
+  const json=JSON.stringify(record,null,2);
+  container.innerHTML=(record.signature ?
+    '<label>ML-DSA-65 · Verified <select aria-label="Display encoding"><option>Base64</option><option>Hex</option></select></label>'+
+    '<div class="encoded"></div>' : '')+
+    '<div class="record-title">Raw JSON <button type="button" class="download">Download JSON</button></div>'+
+    '<pre class="raw" tabindex="0"></pre>';
+  if (record.signature) {
+    const select=container.querySelector('select');
+    select.onchange=()=>{
+      const hex=select.value==='Hex';
+      container.querySelector('.encoded').innerHTML=encodedField('Public key',record.publicKey,hex)+
+        encodedField('Signature',record.signature,hex);
+    };
+    select.onchange();
+  }
+  container.querySelector('.raw').textContent=json;
+  container.querySelector('.download').onclick=()=>{
+    const url=URL.createObjectURL(new Blob([json],{type:'application/json'}));
+    const a=document.createElement('a');
+    a.download='qbit-'+id+'.json';
+    a.href=url;
+    a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  };
+}
+function inspect(v) {
+  const host=$('inspector');
+  const tx=v.type==='transaction', item=v.item;
+  const path=tx ? item.blockHash+'/'+item.id : v.type==='block' ? item.hash : '';
+  // Polling refreshes confirmations. Keep the reader and its scroll position intact.
+  if (host.dataset.path===path) return;
+  host.dataset.path=path;
+  host.replaceChildren();
+  if (!path) return;
+  host.innerHTML='<details class="panel"><summary>'+(tx?'Transaction inspector':'Raw block JSON')+
+    '</summary>'+(tx?paymentFlow(item):'')+'<div class="record"></div></details>';
+  const details=host.firstElementChild, container=details.querySelector('.record');
+  let loading=false;
+  details.ontoggle=async()=>{
+    if (!details.open || loading) return;
+    loading=true;
+    container.textContent='Loading verified record…';
+    try {
+      const response=await fetch('/api/raw/'+path,{signal:AbortSignal.timeout(8000)});
+      if (!response.ok) throw new Error();
+      const record=await response.json();
+      if (details.isConnected) showRecord(container,record,tx?item.id:item.hash);
+    } catch {
+      loading=false;
+      container.textContent='Record unavailable. Close and reopen to retry.';
+    }
+  };
+}
 function accountView(a) {
   const owner = info.labels[a.address];
   return '<div class="pager">'+back+'</div>'+
@@ -193,6 +260,7 @@ function render(v) {
     const content=$('content');
     const focus=content.contains(document.activeElement) ? document.activeElement.getAttribute('href') : null;
     content.innerHTML=body(v);
+    inspect(v);
     if (home) {
       const tx=v.transactions[0], miner=v.blocks[0]?.miner;
       $('examples').innerHTML='<span>Try</span>'+link(info.tip,'Block #'+number(info.height))+
@@ -292,6 +360,7 @@ document.addEventListener('click',async e=>{
   if(row)location.hash=href(row.dataset.open);
 });
 function navigate(){
+  if ($('inspector')) inspect({type:'overview'});
   clearSearchHint();
   clearTimeout(noticeTimer);
   $('toast').hidden=true;

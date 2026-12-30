@@ -137,6 +137,13 @@ export function explorerServer({ ledger, seed, dataDir, intervalMs = TARGET_SECO
         res.writeHead(200, {'Content-Type':asset[1]+'; charset=utf-8'});
         return res.end(asset[0]);
       }
+      const raw = /^\/api\/raw\/([a-f0-9]{64})(?:\/([a-f0-9]{64}))?$/.exec(req.url);
+      if (raw) {
+        refresh();
+        const record = index.record(raw[1], raw[2]);
+        if (!record) return reply(404, {error:'Record not found on the verified chain.'});
+        return reply(200, record);
+      }
       if (req.url === '/api/ledger') {
         refresh();
         res.setHeader('Content-Disposition','attachment; filename="qbit-height-'+source.chain.height+'.json"');
