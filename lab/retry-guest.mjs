@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
 import { hostname, release } from 'node:os';
 import { createInterface } from 'node:readline';
 import { loadLink } from '../link.mjs';
@@ -98,7 +98,7 @@ function receive(rpc, restored = false) {
   const headers = [initial, retry];
   const advanced = Promise.withResolvers();
   const attempts = [];
-  let poll;
+  let poll, beforeSave;
   const observed = {
     host: link.host,
     forPeer: host => ({
@@ -144,6 +144,10 @@ function receive(rpc, restored = false) {
         const page = await requestFreshBlocks(delayed ? observed : link, host, port, locator, signal);
         row.bytes = page.bytes;
         if (poll) row.replyAnchor = page.data.anchor;
+        if (beforeSave && source === 'middle') {
+          assert.equal(page.data.blocks.length, 0);
+          await beforeSave(poll);
+        }
         return page;
       } catch (error) {
         row.cancelled = error instanceof StaleLocatorError && signal?.aborted === true;
@@ -164,9 +168,10 @@ function receive(rpc, restored = false) {
       return { retryBodyPending: true };
     },
     result,
-    async poll(trace) {
+    async poll(trace, interrupt) {
       // Preserve the puller's preferred source and per-source checkpoints.
       await result;
+      beforeSave = interrupt;
       poll = { attempts: [], submissions: 0 };
       if (trace) poll.tips = [];
       poll.sync = await pull();
@@ -177,6 +182,9 @@ function receive(rpc, restored = false) {
 
 async function run() {
   const boot = readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim();
+  // Only this guest owns the disposable disk. After a hard cut the old
+  // daemon's RPC cookie may outlive it and race the new startup probe.
+  if (id === 'C' && offline()) rmSync('/data/regtest/.cookie', { force: true });
   const node = await start('/bin/qbitd', '/data');
   const rpc = relayRpc('/data', node.port);
   await verifyLab(rpc);
@@ -197,12 +205,14 @@ async function run() {
     let details;
     switch (command) {
       case 'mine':
+      case 'advance':
       case 'extend': {
         assert.equal(id, 'A');
         const { address } = await node.rpc('decodescript', '0014' + randomBytes(20).toString('hex'));
-        if (command === 'extend') {
-          const anchor = await rpc('getblockhash', 24);
-          const mined = await node.rpc('generatetoaddress', 9, address);
+        if (command !== 'mine') {
+          const extend = command === 'extend';
+          const anchor = await rpc('getblockhash', extend ? 24 : 33);
+          const mined = await node.rpc('generatetoaddress', extend ? 9 : 8, address);
           const page = await blockBatch(rpc, [anchor, GENESIS]);
           details = { mined, base: await locatorFor(rpc), bytes: Buffer.byteLength(JSON.stringify(page)) };
         } else {
@@ -221,6 +231,12 @@ async function run() {
         break;
       case 'release': details = server.release(); break;
       case 'collect': details = await transfer.result; break;
+      case 'interrupt': {
+        assert.equal(id, 'C');
+        const { interruptWrite } = await import('./checkpoint-cut.mjs');
+        await transfer.poll(true, poll => interruptWrite(node.rpc, boot, poll));
+        throw new Error('Checkpoint write was not interrupted');
+      }
       case 'resume':
         assert.ok(id === 'C' && !transfer && offline());
         transfer = receive(rpc, true);
@@ -232,11 +248,17 @@ async function run() {
       case 'growth':
       case 'outage':
       case 'recovered': details = await transfer.poll(command !== 'idle'); break;
+      case 'inspect':
       case 'audit': {
         await verifyLab(rpc);
         const verified = await node.rpc('verifychain', 4, 0);
         const { hash_serialized_3: utxoHash } = await node.rpc('gettxoutsetinfo', 'hash_serialized_3');
         details = { verified, utxoHash, offline: offline() };
+        if (command === 'inspect') {
+          assert.ok(id === 'C' && !transfer && offline());
+          const { inspectCheckpoint } = await import('./checkpoint-cut.mjs');
+          details.checkpoint = inspectCheckpoint(await rpc('getblockhash', 33));
+        }
         break;
       }
       case 'halt': return emit(command, { daemonStopped: true });
@@ -251,6 +273,6 @@ try {
   await run();
   process.exit(0);
 } catch (error) {
-  console.log('QBIT ' + JSON.stringify({ id, event: 'error', code: error.code }));
+  console.log('QBIT ' + JSON.stringify({ id, event: 'error', type: error.name, code: error.code }));
   process.exit(1);
 }

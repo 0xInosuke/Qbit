@@ -173,7 +173,7 @@ The relay writes a changed snapshot atomically after a completed poll.
 It checks the version, genesis, local tip, scope and ordered sources
 before reusing any entries. Core must confirm each hint on the active
 chain. Side-branch cursors remain usable only in the live session.
-Missing, malformed or stale data falls back to ordinary synchronization,
+Missing, malformed or unrelated data falls back to ordinary synchronization,
 which may repeat blocks. Unsafe file types or permissions and I/O errors
 fail the poll. If the CLI reports `waiting for local lab`, check the
 directory, file permissions and local daemon. Block validation and the
@@ -187,6 +187,54 @@ tools and a fresh report path.
 node --test --test-isolation=none --test-reporter=spec test/recovery-relay.test.mjs
 python3 -B lab/retry_trial.py "$VM_TOOLS" "$QBIT_OFFLINE" retry.json
 ```
+
+### Interrupt a checkpoint write
+
+The ledger and relay file can reach disk at different times. After a
+crash the last complete file may describe an earlier tip. The puller
+now asks Core to confirm that the saved tip is an ancestor of the live
+tip on the active chain. Each saved hint must also be active. A hint
+above the older snapshot invalidates that snapshot. An unknown or
+displaced saved tip triggers a normal locator search, which can repeat
+blocks. The reader opens only the committed file.
+
+To reproduce the fault, use fresh report paths and the same pinned lab
+tools as above.
+
+```sh
+python3 -B lab/checkpoint_cut.py "$VM_TOOLS" "$QBIT_OFFLINE" fixed.json
+python3 -B lab/checkpoint_cut.py "$VM_TOOLS" "$QBIT_OFFLINE" advancing.json --advance
+```
+
+The trial keeps two sources at heights 8 and 16. C saves its last
+complete checkpoint at 24 and accepts blocks 25–33. In C's disposable
+guest, the harness reads the UTXO digest, writes and syncs half of the
+next temporary file, syncs its directory and pauses before rename.
+The host kills C's QEMU process without a guest shutdown. On a fresh
+boot with networking down, the harness clears the old daemon's temporary
+RPC cookie before startup. C must recover height 33 and the same UTXO
+digest. The host reconstructs both files and checks their hashes against
+the guest's observations before and after the cut.
+
+| First poll after the cut | Received | Repeated | Submitted | JSON body bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Previous relay, unchanged tip at 33 | 15 | 15 | 15 | 8,332 |
+| Verified ancestor, unchanged tip at 33 | 0 | 0 | 0 | 850 |
+| Verified ancestor, A advanced to 41 | 8 | 0 | 8 | 4,841 |
+
+C used the committed record at 24 and ignored the 257-byte fragment
+of a 514-byte replacement. In the advancing run C downloaded exactly
+34–41 in order. Both follow-up polls returned three empty pages. B
+caught up independently. All three guests passed full level-four
+verification with identical tip, chainwork and UTXO digest and empty
+mempools. The initial retry at 24 deliberately overlaps eight blocks.
+The table counts only recovery responses and excludes transport overhead.
+
+These short trials used three mutually authenticated VMs on one host.
+Reading the UTXO digest flushes Core's chainstate before the cut. This
+isolates the checkpoint write from an interrupted ledger flush. The
+experiment does not cover physical power loss, a changing lagging
+source, or every possible interruption point.
 
 ## Retrieve the remaining blocks from a slow peer
 
@@ -275,16 +323,18 @@ node core/check-import-grace.mjs "$QBIT_OFFLINE"
 node lab/verify-stability.mjs
 ```
 
-To repeat the historical control with the same driver, use the Git bundle
-and an absolute path to the daemon. The following commands create a fresh
-directory for the old sources and print its location.
+The historical control requires an archive containing the original
+v0.8 relay. Set `CONTROL_REF` to that revision in your local archive
+and use an absolute path to the daemon. The public checkout contains
+the build fingerprints used by the driver.
 
 ```sh
 (
   set -eu
+  : "${CONTROL_REF:?Set CONTROL_REF to the original relay revision}"
   prior=$(mktemp -d)
   echo "$prior"
-  git archive f949bbc core link.mjs evidence/v0.8/stability.json | tar -x -C "$prior"
+  git archive "$CONTROL_REF" core link.mjs evidence/v0.8/stability.json | tar -x -C "$prior"
   cp core/check-import-grace.mjs "$prior/core/"
   node "$prior/core/check-import-grace.mjs" "$QBIT_OFFLINE"
 )

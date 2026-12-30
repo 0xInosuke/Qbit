@@ -67,16 +67,17 @@ def check_idle(idle, initial, first, second, final, *, disconnected=False):
     require(idle['sync'] == expected, 'unexpected source status or nonempty idle page')
 
 
-def check_growth(growth, initial, first, second, final, extended):
+def growth_stats(growth, initial, first, second, final, extended, count):
+    """Validate requests and submissions even if power fails before the poll returns."""
     same(extended, growth)
     mined, base, size = extended['mined'], extended['base'], extended['bytes']
-    require(extended['height'] == 33 and extended['pending'] == 0 and
+    require(extended['height'] == final['height'] + count and extended['pending'] == 0 and
             extended['chainwork'] > final['chainwork'] and size > 0, 'expected a longer active chain')
-    require(len(mined) == len(set(mined)) == growth['submissions'] == 9 and
+    require(len(mined) == len(set(mined)) == growth['submissions'] == count and
             mined == growth['tips'] and mined[-1] == extended['tip'], 'wrong submission sequence')
-    require(base[:10] == [*reversed(mined), final['tip']] and base[-1] == initial['tip'] and
+    require(base[:count + 1] == [*reversed(mined), final['tip']] and base[-1] == initial['tip'] and
             first['tip'] not in base and second['tip'] not in base, 'expected a sparse locator')
-    delta = dict(received=9, accepted=9, duplicate=0, staged=0)
+    delta = dict(received=count, accepted=count, duplicate=0, staged=0)
     attempts = [dict(source='slow', anchor=final['tip'], replyAnchor=final['tip'], bytes=size)]
     sources = [dict(delta, host='slow', ok=True, bytes=size)]
     for name, tip in (('prefix', first), ('middle', second)):
@@ -85,7 +86,12 @@ def check_growth(growth, initial, first, second, final, extended):
                              locator=[base[0], tip['tip'], *base[1:]]))
         sources.append(dict(host=name, ok=True, received=0, accepted=0, duplicate=0, staged=0, bytes=size))
     require(growth['attempts'] == attempts, 'missing checkpoint or unexpected request')
-    require(growth['sync'] == dict(delta, sources=sources, bytes=sum(row['bytes'] for row in sources)),
+    return dict(delta, sources=sources, bytes=sum(row['bytes'] for row in sources))
+
+
+def check_growth(growth, initial, first, second, final, extended):
+    require(extended['height'] == 33 and
+            growth['sync'] == growth_stats(growth, initial, first, second, final, extended, 9),
             'expected one nine-block response and two successful empty pages')
 
 
