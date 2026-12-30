@@ -81,7 +81,10 @@ async function viewer(first) {
 
 function expectStale({ get, filters }) {
   assert.equal(get('state').textContent, 'Stale');
-  assert.match(get('notice').textContent, /last known balances/);
+  assert.equal(get('notice').hidden, false);
+  assert.equal(get('notice').textContent, 'Showing last known balances. ' +
+    'Signing key status is unknown. Confirmations are unavailable. ' +
+    'This page retries automatically while visible. Select Refresh to retry sooner.');
   assert.equal(get('wallet-lock').textContent, 'Unknown');
   assert.ok(get('rollback').hidden && get('receive').hidden);
   assert.ok(filters.every(button => button.disabled));
@@ -108,6 +111,8 @@ test('wallet read failure clears receipts and filter or amount controls cannot r
   ui.get('hide').click();
   expectStale(ui);
   await ui.refresh(snapshot(103, false));
+  assert.equal(ui.get('notice').hidden, true);
+  assert.equal(ui.get('notice').textContent, '');
   assert.ok(ui.filters.every(button => !button.disabled));
   assert.match(ui.get('activity').textContent, /Pending/);
   assert.equal(ui.get('rollback').hidden, false);
