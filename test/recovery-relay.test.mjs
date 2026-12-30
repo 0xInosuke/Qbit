@@ -286,7 +286,7 @@ test('a cancelled primary can still supply the suffix missing from the alternate
   assert.deepEqual(target.submitted, source.ids.slice(1));
 });
 
-test('one retry counts the overlap, then an idle poll preserves both checkpoints through height 33', async t => {
+test('one retry counts the overlap, then both checkpoints survive an idle poll and a disconnect at 33', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const target = receiver();
   let source = branch(24);
@@ -294,10 +294,15 @@ test('one retry counts the overlap, then an idle poll preserves both checkpoints
   const release = Promise.withResolvers();
   const heights = new Map([[A, 24], [B, 8], [C, 16]]);
   let requests;
+  let offline;
   const pull = recoveryPuller({
     rpc: target.rpc, hosts: [...heights.keys()], graceMs: 10,
     async fetchPage(host, locator, signal) {
       if (host === C) await release.promise;
+      if (host === offline) {
+        requests.push([host, locator, null]);
+        throw new Error('disconnected');
+      }
       const response = page(source, locator, heights.get(host));
       requests?.push([host, locator, response.data.anchor]);
       if (requests || host !== A) return response;
@@ -373,6 +378,24 @@ test('one retry counts the overlap, then an idle poll preserves both checkpoints
   assert.deepEqual(growth, { ...delta, sources: expected, bytes: expected.reduce((n, row) => n + row.bytes, 0) });
   assert.deepEqual(target.submitted, [...submitted, ...ids.slice(25)]);
   assert.deepEqual(target.active, ids);
+
+  // A failed request must not discard the height-16 source's checkpoint.
+  const at33 = { host: A, ok: true, ...empty, bytes: page(source, [tip]).bytes };
+  const unavailable = { host: C, ok: false, ...empty, bytes: 0, error: 'peer unavailable' };
+  for (const connected of [false, true]) {
+    offline = connected ? undefined : C;
+    requests = [];
+    const poll = await pull();
+    assert.deepEqual(requests, [
+      [A, [tip, ...tail], tip],
+      [B, [tip, ids[8], ...tail], ids[8]],
+      [C, [tip, ids[16], ...tail], connected ? ids[16] : null],
+    ]);
+    const replies = [at33, sources[1], connected ? sources[2] : unavailable];
+    assert.deepEqual(poll, { ...empty, sources: replies, bytes: replies.reduce((n, row) => n + row.bytes, 0) });
+    assert.deepEqual(target.submitted, [...submitted, ...ids.slice(25)]);
+    assert.deepEqual(target.active, ids);
+  }
 });
 
 test('a rejected tail refreshes a waiting primary once from the accepted prefix', async t => {

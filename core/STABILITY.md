@@ -74,7 +74,7 @@ the first 16 blocks. C starts at genesis.
    At height 16 it checks that the retry body is still empty. The retry
    has no cancellation signal, so the new tip cannot trigger a third request.
 3. A releases the body. C counts blocks 9–16 again and accepts blocks
-   17–24. B stays at 16 through the idle poll and the next advance.
+   17–24. B stays at 16 through the idle poll, the advance and the outage.
 
 | Response at C | New blocks | Repeats | JSON body bytes |
 | --- | ---: | ---: | ---: |
@@ -119,8 +119,30 @@ outgoing locators with A's ordinary locator and checks the reply anchors.
 
 C accepted all nine blocks with zero repeats or staged blocks in this
 poll. The eight repeats in the initial retry remain counted separately.
-Only then does B download blocks 17–33 from A. All three guests must
-agree on the tip, chainwork and UTXO digest and pass `verifychain 4 0`.
+
+### Reconnect a lagging source
+
+With C at 33 and B at 16, the trial disables B's virtual Ethernet
+interface. The relay and daemon keep running. C must report B as
+unavailable and still get two valid empty pages from A. A failed
+request cannot count as a successful empty page.
+
+After the interface comes back up, the same puller offers height 33
+followed by B's saved tip at 16. B must record exactly one request
+matching C's locator and return an empty page anchored at 16. The
+snapshot still uses its own checkpoint at 8.
+
+| Stage | Successful replies | Blocks received | Repeats | JSON body bytes |
+| --- | ---: | ---: | ---: | ---: |
+| C polls while B is offline | 2 of 3 | 0 | 0 | 566 |
+| C polls after B reconnects | 3 of 3 | 0 | 0 | 850 |
+| B catches up from A | 1 of 1 | 17 | 0 | 8,766 |
+
+C submits no blocks in either poll. Its UTXO digest must remain unchanged.
+B then downloads only blocks 17–33. All three guests must agree on the
+tip, chainwork and UTXO digest and pass `verifychain 4 0`. This checks
+one link outage on the same boots. It does not establish that checkpoints
+survive restarting the receiver.
 
 Run the [self-contained test](../test/recovery-relay.test.mjs) with Node.js
 24. The second command also needs the pinned offline daemon, isolated VM
