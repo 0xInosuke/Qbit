@@ -47,22 +47,24 @@ function checkpointFile(directory, scope, hosts) {
       if (state?.version !== 1 || state.genesis !== GENESIS || state.scope !== scope ||
           !Array.isArray(state.peers) || state.peers.length !== hosts.length ||
           !state.peers.every((pair, i) => Array.isArray(pair) && pair.length === 2 && pair[0] === hosts[i])) {
-        return valid;
+        return;
       }
       // A crash can leave Core ahead of the last atomic checkpoint replacement.
       // Reuse an older snapshot only on the same active chain.
       let ceiling = Infinity;
+      let floor = Infinity;
       if (state.tip !== tip) {
         ceiling = await activeHeight(rpc, state.tip);
-        if (ceiling === undefined || !(ceiling < await activeHeight(rpc, tip))) return valid;
+        if (ceiling === undefined || !(ceiling < await activeHeight(rpc, tip))) return;
       }
       for (const [host, hash] of state.peers) {
         const height = await activeHeight(rpc, hash);
         if (height === undefined) continue;
-        if (height > ceiling) return new Map();
+        if (height > ceiling) return;
         valid.set(host, hash);
+        if (ceiling !== Infinity) floor = Math.min(floor, height);
       }
-      return valid;
+      return { peers: valid, floor };
     },
     save(tip, checkpoints) {
       const peers = hosts.map(host => [host, checkpoints.get(host) ?? null]);
@@ -87,6 +89,22 @@ function checkpointFile(directory, scope, hosts) {
   };
 }
 
+// A lagging peer can advance while we are down. On the first poll after
+// restoring an older snapshot, offer recent active hashes newest first.
+// Keep the sparse fallback and reserve one of the 64 slots for a distant hint.
+async function recoveryLocator(rpc, sparse, floor) {
+  if (!Number.isFinite(floor)) return { base: sparse, insertAt: 1 };
+  const { height } = await rpc('getblockheader', sparse[0]);
+  const recent = new Set([sparse[0]]);
+  const all = new Set(sparse);
+  for (let h = height - 1; h >= floor && all.size < 63; --h) {
+    const id = await rpc('getblockhash', h);
+    recent.add(id);
+    all.add(id);
+  }
+  return { base: [...recent, ...sparse.filter(id => !recent.has(id))], insertAt: recent.size };
+}
+
 // Give the first peer a head start. A slow peer must not hold up all others.
 // Imports are serialized, including when the timer triggers overlapping reads.
 export function recoveryPuller({rpc,hosts,fetchPage,graceMs=15_000,checkpointDir,checkpointScope=''}) {
@@ -101,8 +119,10 @@ export function recoveryPuller({rpc,hosts,fetchPage,graceMs=15_000,checkpointDir
     let queue = Promise.resolve();
     const rows = new Map();
     const waiting = new Set();
-    let base = await locatorFor(rpc);
-    checkpoints ??= file ? await file.restore(rpc, base[0]) : new Map();
+    const sparse = await locatorFor(rpc);
+    const saved = !checkpoints && file ? await file.restore(rpc, sparse[0]) : undefined;
+    let { base, insertAt } = await recoveryLocator(rpc, sparse, saved?.floor);
+    checkpoints ??= saved?.peers ?? new Map();
 
     // A second import can join while the first refreshes the locator.
     async function drainImports() {
@@ -118,7 +138,7 @@ export function recoveryPuller({rpc,hosts,fetchPage,graceMs=15_000,checkpointDir
       // Always offer our current tip before an older checkpoint. Keep the
       // latter for paging over a fork before it has accumulated more work.
       const locator = base.slice();
-      if (checkpoint && !locator.includes(checkpoint)) locator.splice(base.length > 1 ? 1 : 0,0,checkpoint);
+      if (checkpoint && !locator.includes(checkpoint)) locator.splice(base.length > 1 ? insertAt : 0,0,checkpoint);
       return locator;
     }
 
@@ -156,7 +176,7 @@ export function recoveryPuller({rpc,hosts,fetchPage,graceMs=15_000,checkpointDir
           finally {
             if (row.accepted) {
               const previous = base[0];
-              base = await locatorFor(rpc);
+              ({ base, insertAt } = await recoveryLocator(rpc, await locatorFor(rpc), saved?.floor));
               if (base[0] !== previous) {
                 for (const controller of waiting) controller.abort();
               }

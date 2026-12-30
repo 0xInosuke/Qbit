@@ -13,7 +13,7 @@ Never point a test at a production wallet, a Bitcoin data directory or a public 
 
 ## Current status
 
-The public source is **v0.12-dev.45**. The native node adds an experimental
+The public source is **v0.12-dev.46**. The native node adds an experimental
 witness-v2 spending path to Bitcoin Core 32.1. See the [Bitcoin behavior
 comparison](core/BITCOIN-PARITY.md) and the [public ML-DSA-65 verification
 cases](test-support/ml-dsa-65/README.md).
@@ -30,7 +30,9 @@ cases](test-support/ml-dsa-65/README.md).
   After a [full receiver restart](core/STABILITY.md#restart-the-receiver-at-height-33),
   the first poll downloaded zero old blocks, down from 15 in the control.
   After a [VM power cut during a checkpoint write](core/STABILITY.md#interrupt-a-checkpoint-write),
-  C recovered at height 33 and downloaded only new blocks in both trials.
+  C recovered at height 33. When [B advanced from 16 to 28 during the outage](core/STABILITY.md#a-lagging-peer-advances-while-the-receiver-is-off),
+  C downloaded zero old blocks, down from 12. With A at 41, C fetched
+  only blocks 34–41.
 - The [native P2P build](core/P2P-BUILD.md) uses loopback sockets and pinned
   TLS links between isolated guests. Payment and recovery trials used
   processes or virtual machines on one physical host.
@@ -53,7 +55,7 @@ require no npm installation, native binaries or private records.
 node --test --test-isolation=none --test-reporter=spec $(cat PUBLIC-TESTS.txt)
 ```
 
-The [public list](PUBLIC-TESTS.txt) passed 545 tests for dev.45. Unfiltered
+The [public list](PUBLIC-TESTS.txt) passed 548 tests for dev.46. Unfiltered
 test discovery also selects replays that need the private run archive.
 
 ### Check three local JavaScript peers

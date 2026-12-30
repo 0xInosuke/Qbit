@@ -41,7 +41,15 @@ def check_transfer(result, initial, first, second, sizes, released):
     require(result['sync'] == expected, 'incorrect per-source or total counters')
 
 
-def check_idle(idle, initial, first, second, final, *, disconnected=False):
+def expected_locator(base, checkpoint, restored):
+    if restored is not None:
+        return restored
+    if checkpoint in base:
+        return base
+    return [base[0], checkpoint, *base[1:]]
+
+
+def check_idle(idle, initial, first, second, final, *, disconnected=False, restored=None):
     same(final, idle)
     require(idle['submissions'] == 0, 'idle poll submitted a block')
     if 'base' in final:
@@ -54,7 +62,7 @@ def check_idle(idle, initial, first, second, final, *, disconnected=False):
         attempt = dict(source=name, anchor=final['tip'], bytes=size)
         source = dict(empty, host=name, ok=not missing, bytes=size)
         if 'base' in final and name != 'slow':
-            attempt['locator'] = [final['tip'], tip['tip'], *final['base'][1:]]
+            attempt['locator'] = expected_locator(final['base'], tip['tip'], restored)
         if missing:
             attempt['cancelled'] = False
             source['error'] = 'peer unavailable'
@@ -67,7 +75,7 @@ def check_idle(idle, initial, first, second, final, *, disconnected=False):
     require(idle['sync'] == expected, 'unexpected source status or nonempty idle page')
 
 
-def growth_stats(growth, initial, first, second, final, extended, count):
+def growth_stats(growth, initial, first, second, final, extended, count, *, restored=None):
     """Validate requests and submissions even if power fails before the poll returns."""
     same(extended, growth)
     mined, base, size = extended['mined'], extended['base'], extended['bytes']
@@ -83,7 +91,7 @@ def growth_stats(growth, initial, first, second, final, extended, count):
     for name, tip in (('prefix', first), ('middle', second)):
         size = empty_bytes(initial, tip)
         attempts.append(dict(source=name, anchor=base[0], replyAnchor=tip['tip'], bytes=size,
-                             locator=[base[0], tip['tip'], *base[1:]]))
+                             locator=expected_locator(base, tip['tip'], restored)))
         sources.append(dict(host=name, ok=True, received=0, accepted=0, duplicate=0, staged=0, bytes=size))
     require(growth['attempts'] == attempts, 'missing checkpoint or unexpected request')
     return dict(delta, sources=sources, bytes=sum(row['bytes'] for row in sources))

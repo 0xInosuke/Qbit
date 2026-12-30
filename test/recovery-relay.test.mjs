@@ -467,6 +467,53 @@ test('a partial replacement leaves the last active checkpoint usable after Core 
   }
 });
 
+for (const tip of [33, 41, 512]) {
+  test(`a lagging source advances during receiver power loss with live tip ${tip}`, async t => {
+    const checkpointDir = mkdtempSync(join(tmpdir(), 'qbit-moving-'));
+    t.after(() => rmSync(checkpointDir, { recursive: true, force: true }));
+    const source = branch(tip);
+    const heights = new Map([[A, 24], [B, 16], [C, 8]]);
+    const requests = [];
+    const open = target => recoveryPuller({
+      rpc: target.rpc, hosts: [...heights.keys()], checkpointDir,
+      fetchPage(host, locator) {
+        const reply = page(source, locator, heights.get(host));
+        requests.push({ host, locator, anchor: reply.data.anchor });
+        return reply;
+      },
+    });
+    const saved = await open(receiver())();
+    assert.deepEqual(saved.sources.map(s => s.accepted), [24, 0, 0]);
+    requests.length = 0;
+
+    // Core persisted a later prefix than the last completed relay poll.
+    const prior = tip === 512 ? tip : 33;
+    const moving = tip === 512 ? tip - 13 : 28;
+    heights.set(A, tip);
+    heights.set(B, moving);
+    const target = receiver(branch(prior));
+    const poll = open(target);
+    const stats = await poll();
+    assert.deepEqual(requests.map(r => r.anchor), [prior, moving, 8].map(h => source.ids[h]));
+    assert.ok(stats.sources.every(s => s.ok));
+    assert.deepEqual([stats.received, stats.accepted, stats.duplicate, stats.staged],
+      [tip - prior, tip - prior, 0, 0]);
+    assert.deepEqual(target.submitted, source.ids.slice(prior + 1));
+    const sparse = await locatorFor(target.rpc);
+    for (const { locator } of requests.slice(1)) {
+      assert.ok(locator.length <= 64);
+      assert.equal(locator.length, new Set(locator).size);
+      assert.deepEqual(locator.filter(id => sparse.includes(id)), sparse);
+      assert.equal(locator.at(-1), GENESIS);
+    }
+    requests.length = 0;
+    const idle = await poll();
+    assert.equal(idle.received, 0);
+    assert.ok(idle.sources.every(s => s.ok));
+    assert.deepEqual(requests[0].locator, sparse);
+  });
+}
+
 test('an inactive or mismatched saved tip invalidates even individually active hints', async t => {
   const { poll, file, ids } = await checkpointLab(t);
   const saved = JSON.parse(readFileSync(file, 'utf8'));

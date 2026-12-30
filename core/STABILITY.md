@@ -236,6 +236,47 @@ isolates the checkpoint write from an interrupted ledger flush. The
 experiment does not cover physical power loss, a changing lagging
 source, or every possible interruption point.
 
+### A lagging peer advances while the receiver is off
+
+Run the same power cut with B catching up from 16 to 28. A captures
+a page when it reaches 28. B fetches that page over the authenticated
+link after C loses power and before C boots. The separate height-8
+snapshot stays fixed. In the second case A also mines blocks 34–41.
+
+```sh
+python3 -B lab/checkpoint_cut.py "$VM_TOOLS" "$QBIT_OFFLINE" moving.json --moving
+python3 -B lab/checkpoint_cut.py "$VM_TOOLS" "$QBIT_OFFLINE" growth.json --moving --advance
+```
+
+The first common hash in a request determines the reply. Reusing B's
+saved hash at 16 immediately after C's tip caused B to send 17–28
+again. At 33 the ordinary locator includes 28 farther down the list.
+At 41 it skips 28 entirely.
+
+On the first poll after restoring an **older, verified** checkpoint,
+C offers consecutive recent active hashes in descending height order.
+It rebuilds this list after imports, retains the sparse fallback through
+genesis and reserves room for a distant peer hint. Requests still have
+at most 64 hashes. Later polls use the ordinary locator and updated
+peer hints. This adds local lookups and request bytes on recovery.
+A peer outside the covered range or unavailable on that first poll
+can still cause repeats.
+
+| First poll after reboot | Received | Repeated | Submitted | JSON body bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Prior relay at 33 | 12 | 12 | 12 | 6,837 |
+| Updated relay at 33 | 0 | 0 | 0 | 850 |
+| Prior relay at 41 | 20 | 12 | 20 | 10,828 |
+| Updated relay at 41 | 8 | 0 | 8 | 4,841 |
+
+The controls used the relay from [PR #36](https://github.com/blockchainjd/Qbit/pull/36)
+with the same new harness. They failed the download checks even though
+the final ledgers agreed. In the passing runs B recorded two empty
+replies to C and then fetched just its remaining 5 or 13 blocks.
+All three guests passed `verifychain 4 0` with matching tip, chainwork,
+empty mempools and UTXO digest. These were short, single-host VM trials.
+Counts exclude the initial retry overlap at 24 and transport overhead.
+
 ## Retrieve the remaining blocks from a slow peer
 
 The [longer branch trial](../lab/refresh_suffix.py) uses the authenticated

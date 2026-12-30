@@ -35,9 +35,10 @@ async function laggingSource(rpc) {
       execFileSync('/bin/ip', ['link', 'set', 'eth0', down ? 'down' : 'up']);
       return { offline: offline(), replies };
     },
-    async seed() {
+    async seed(catchingUp) {
+      if (catchingUp) replies = [];
       const locator = await locatorFor(rpc);
-      const { data, bytes } = await requestFreshBlocks(link, link.remotes[0], live, locator);
+      const { data, bytes } = await requestFreshBlocks(link, link.remotes[0], catchingUp ? snapshot : live, locator);
       const { accepted, duplicate, staged } = await applyBatch(rpc, locator, data);
       return { anchor: data.anchor, bytes, received: data.blocks.length, accepted, duplicate, staged, replies };
     },
@@ -46,7 +47,7 @@ async function laggingSource(rpc) {
 
 async function serve(rpc) {
   const held = [];
-  let prefix, atTip;
+  let prefix, atTip, intermediate;
   const delayed = {
     host: link.host,
     createServer: handle => link.createServer((req, res) => {
@@ -64,6 +65,8 @@ async function serve(rpc) {
   };
   const closeLive = await listenTransport({ link: delayed, port: live, serve: ids => blockBatch(rpc, ids) });
   const closeSnapshot = await listenTransport({ link, port: snapshot, serve(ids) {
+    // B requests a real page frozen at 28. C still sees the height-8 prefix.
+    if (intermediate && ids[0] === intermediate.anchor) return intermediate;
     assert.equal(prefix.tipHeight, 8);
     if (ids.includes(prefix.tip)) return atTip;
     // At 33 the ordinary locator skips the entire snapshot except genesis.
@@ -71,6 +74,10 @@ async function serve(rpc) {
     return prefix;
   } });
   return {
+    async freezeIntermediate() {
+      intermediate = await blockBatch(rpc, [await rpc('getblockhash', 16), GENESIS]);
+      assert.equal(intermediate.tipHeight, 28);
+    },
     async freeze() {
       // Capture both replies before A mines beyond the snapshot.
       prefix = await blockBatch(rpc, [GENESIS]);
@@ -212,16 +219,21 @@ async function run() {
         if (command !== 'mine') {
           const extend = command === 'extend';
           const anchor = await rpc('getblockhash', extend ? 24 : 33);
-          const mined = await node.rpc('generatetoaddress', extend ? 9 : 8, address);
+          const mined = await node.rpc('generatetoaddress', extend ? 4 : 8, address);
+          if (extend) {
+            await server.freezeIntermediate();
+            mined.push(...await node.rpc('generatetoaddress', 5, address));
+          }
           const page = await blockBatch(rpc, [anchor, GENESIS]);
           details = { mined, base: await locatorFor(rpc), bytes: Buffer.byteLength(JSON.stringify(page)) };
         } else {
-          await node.rpc('generatetoaddress', 8, address);
+          details = { mined: await node.rpc('generatetoaddress', 8, address) };
           if (await node.rpc('getblockcount') === 8) await server.freeze();
         }
         break;
       }
-      case 'seed': details = await server.seed(); break;
+      case 'catchup':
+      case 'seed': details = await server.seed(command === 'catchup'); break;
       case 'disconnect':
       case 'reconnect': details = server.network(command === 'disconnect'); break;
       case 'pull':
