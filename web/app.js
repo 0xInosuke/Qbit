@@ -139,6 +139,7 @@ function render() {
   setMode(mode);
   showBlock(0);
 }
+const requestTimeoutMs = 30_000;
 async function request(action, fields = {}) {
   if (busy) return;
   busy = true;
@@ -147,11 +148,14 @@ async function request(action, fields = {}) {
   $('status').className = '';
   $('error').hidden = $('formError').hidden = true;
   let connected = false;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), requestTimeoutMs);
   try {
     const response = await fetch(action ? '/api/action' : '/api/state', action ? {
+      signal: controller.signal,
       method:'POST', headers:{'Content-Type':'application/json','X-Qbit':'1'},
       body: JSON.stringify({action, node:active, ...fields})
-    } : {cache:'no-store'});
+    } : {cache:'no-store', signal: controller.signal});
     const data = await response.json();
     connected = true;
     if (!response.ok) throw new Error(data.error || 'Action failed. Refresh and try again.');
@@ -179,8 +183,15 @@ async function request(action, fields = {}) {
   } catch (err) {
     const destination = $(['send','queue','mine'].includes(action) ? 'formError' : 'error');
     destination.hidden = false;
-    destination.textContent = connected ? err.message : 'Cannot reach the local server. Check that it is running, then refresh.';
+    if (controller.signal.aborted) {
+      destination.textContent = action
+        ? 'Request timed out. The action may have completed. Refresh and check the node state before trying again.'
+        : 'Request timed out. Check that the local server is running, then refresh.';
+    } else {
+      destination.textContent = connected ? err.message : 'Cannot reach the local server. Check that it is running, then refresh.';
+    }
   } finally {
+    clearTimeout(timeout);
     $('work').inert = false;
     $('status').textContent = connected ? 'Connected' : 'Disconnected';
     $('status').className = connected ? 'online' : '';
