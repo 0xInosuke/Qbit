@@ -30,26 +30,37 @@ function checkpointFile(directory, scope, hosts) {
       if (fd !== undefined) closeSync(fd);
     }
   }
+  async function activeHeight(rpc, hash) {
+    if (typeof hash !== 'string' || !/^[0-9a-f]{64}$/.test(hash) || hash === GENESIS) return;
+    let header;
+    try { header = await rpc('getblockheader', hash); }
+    catch (error) {
+      if (error.code === -5) return;
+      throw error;
+    }
+    if (header.confirmations > 0 && await rpc('getblockhash', header.height) === hash) return header.height;
+  }
   return {
     async restore(rpc, tip) {
       const state = read();
       const valid = new Map();
       if (state?.version !== 1 || state.genesis !== GENESIS || state.scope !== scope ||
-          state.tip !== tip || !Array.isArray(state.peers) || state.peers.length !== hosts.length ||
+          !Array.isArray(state.peers) || state.peers.length !== hosts.length ||
           !state.peers.every((pair, i) => Array.isArray(pair) && pair.length === 2 && pair[0] === hosts[i])) {
         return valid;
       }
+      // A crash can leave Core ahead of the last atomic checkpoint replacement.
+      // Reuse an older snapshot only on the same active chain.
+      let ceiling = Infinity;
+      if (state.tip !== tip) {
+        ceiling = await activeHeight(rpc, state.tip);
+        if (ceiling === undefined || !(ceiling < await activeHeight(rpc, tip))) return valid;
+      }
       for (const [host, hash] of state.peers) {
-        if (typeof hash !== 'string' || !/^[0-9a-f]{64}$/.test(hash) || hash === GENESIS) continue;
-        let header;
-        try { header = await rpc('getblockheader', hash); }
-        catch (error) {
-          if (error.code === -5) continue;
-          throw error;
-        }
-        if (header.confirmations > 0 && await rpc('getblockhash', header.height) === hash) {
-          valid.set(host, hash);
-        }
+        const height = await activeHeight(rpc, hash);
+        if (height === undefined) continue;
+        if (height > ceiling) return new Map();
+        valid.set(host, hash);
       }
       return valid;
     },

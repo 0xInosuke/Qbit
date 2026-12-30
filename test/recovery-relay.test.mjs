@@ -402,10 +402,10 @@ test('one retry counts the overlap, then both checkpoints survive an idle poll a
   }
 });
 
-async function checkpointLab(t) {
+async function checkpointLab(t, length = 34) {
   const checkpointDir = mkdtempSync(join(tmpdir(), 'qbit-relay-'));
   t.after(() => rmSync(checkpointDir, { recursive: true, force: true }));
-  const source = branch(34);
+  const source = branch(length);
   const heights = new Map([[A, 8], [B, 16], [C, 33]]);
   // Each call starts a fresh puller. Only the checkpoint directory survives.
   async function poll({ target = receiver(branch(33)), fault, requests = [] } = {}) {
@@ -448,11 +448,49 @@ test('a fresh receiver restores both sparse checkpoints after an outage and pull
   assert.deepEqual(next.target.active, ids);
 });
 
-test('missing, malformed, stale and unrelated caches fall back to the ordinary locator', async t => {
+test('a partial replacement leaves the last active checkpoint usable after Core advances', async t => {
+  const { poll, file, heights, ids } = await checkpointLab(t, 49);
+  const saved = JSON.parse(readFileSync(file, 'utf8'));
+  assert.equal(saved.tip, ids[33]);
+  const partial = JSON.stringify({ ...saved, tip: ids[41] }).slice(0, -1);
+  writeFileSync(file + '.partial', partial, { mode: 0o600 });
+  for (const height of [41, 49]) {
+    heights.set(C, height);
+    const { target, requests, stats } = await poll({ target: receiver(branch(41)) });
+    assert.deepEqual(requests.map(([, , anchor]) => anchor), [ids[8], ids[16], ids[41]]);
+    assert.ok(stats.sources.every(s => s.ok));
+    assert.deepEqual([stats.received, stats.accepted, stats.duplicate, stats.staged],
+      [height - 41, height - 41, 0, 0]);
+    assert.deepEqual(target.submitted, ids.slice(42, height + 1));
+    assert.deepEqual(target.active, ids.slice(0, height + 1));
+    assert.equal(JSON.parse(readFileSync(file, 'utf8')).tip, ids[height]);
+  }
+});
+
+test('an inactive or mismatched saved tip invalidates even individually active hints', async t => {
+  const { poll, file, ids } = await checkpointLab(t);
+  const saved = JSON.parse(readFileSync(file, 'utf8'));
+  saved.peers.find(([host]) => host === C)[1] = ids[32];
+  const tip = branch(32, 2).ids[32];
+  for (const confirmations of [-1, 2]) {
+    writeFileSync(file, JSON.stringify({ ...saved, tip }));
+    const target = receiver(branch(33));
+    const rpc = target.rpc;
+    target.rpc = (method, arg) => method === 'getblockheader' && arg === tip
+      ? { confirmations, height: 32 } : rpc(method, arg);
+    const { requests } = await poll({ target });
+    const base = await locatorFor(rpc);
+    assert.ok(requests.every(([, locator]) => !locator.includes(tip)));
+    assert.deepEqual(requests.map(([, locator]) => locator), [base, base, base]);
+  }
+});
+
+test('missing, malformed, unknown, inconsistent and unrelated caches use the ordinary locator', async t => {
   const { poll, file, ids } = await checkpointLab(t);
   const saved = JSON.parse(readFileSync(file, 'utf8'));
   rmSync(file);
-  for (const contents of [undefined, '{', JSON.stringify({ ...saved, tip: ids[32] }),
+  for (const contents of [undefined, '{', JSON.stringify({ ...saved, tip: ids[34] }),
+    JSON.stringify({ ...saved, tip: ids[32] }),
     JSON.stringify({ ...saved, scope: 'another-lab' })]) {
     if (contents !== undefined) writeFileSync(file, contents, { mode: 0o600 });
     const { target, requests, stats } = await poll();
