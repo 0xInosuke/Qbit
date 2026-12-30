@@ -14,6 +14,27 @@ test('published example remains replayable, including the fixed genesis checkpoi
   assert.equal(chain.verify(), true);
 });
 
+test('shared process resources are read-only, same-origin and separate from ledger data', async t => {
+  const server = localServer();
+  server.listen(0, '127.0.0.1');
+  t.after(() => server.close());
+  await once(server, 'listening');
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const url = base + '/api/resources';
+  const snapshot = async path => (await fetch(base + path)).text();
+  const state = await snapshot('/api/state');
+  const ledger = await snapshot('/api/export/A');
+  const response = await fetch(url, { headers: { Origin: base } });
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.deepEqual(Object.keys(data).sort(), ['cpuSeconds', 'rssMiB', 'uptimeSeconds']);
+  for (const value of Object.values(data)) assert.ok(Number.isFinite(value) && value >= 0);
+  assert.equal((await fetch(url, { headers: { Origin: 'https://example.org' } })).status, 403);
+  assert.equal((await fetch(url, { method: 'POST' })).status, 404);
+  assert.equal(await snapshot('/api/state'), state);
+  assert.equal(await snapshot('/api/export/A'), ledger);
+});
+
 test('local API keeps keys private and exports a replayable chain', async t => {
   const server = localServer();
   server.listen(0, '127.0.0.1');

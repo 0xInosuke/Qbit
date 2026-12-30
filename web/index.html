@@ -127,6 +127,23 @@
           <button type="submit" id="submit"></button>
           <p id="formError" role="alert" hidden></p>
         </form>
+        <section class="panel resources" aria-labelledby="resourcesTitle">
+          <div class="subtitle">
+            <h2 id="resourcesTitle">Process resources</h2>
+            <button class="secondary" id="refreshResources" aria-label="Refresh process resources">
+              <svg aria-hidden="true"><use href="#refresh"/></svg>Refresh
+            </button>
+          </div>
+          <p class="muted">Shared by nodes A, B and C</p>
+          <div aria-live="polite" aria-atomic="true">
+            <p id="resourceMessage" class="muted">Loading resources…</p>
+            <dl id="resourceValues" hidden>
+              <dt>Resident memory</dt><dd id="rss"></dd>
+              <dt>Total CPU time</dt><dd id="cpu"></dd>
+              <dt>Uptime</dt><dd id="uptime"></dd>
+            </dl>
+          </div>
+        </section>
       </section>
     </div>
   </main>
