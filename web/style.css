@@ -43,6 +43,21 @@ h1{font-size:26px;letter-spacing:-.6px}
 .switch .offline:before{background:#e59324}
 .actions{gap:9px}
 #networkStatus{margin-right:auto}
+#fork{border-color:#edcd91;font-size:13px}
+#fork .subtitle{flex-wrap:wrap}
+#forkStatus{background:#fff3da;color:#814900;border-radius:6px;padding:3px 9px}
+#forkRoot,#fork .muted{margin-top:8px}
+#branches{list-style:none;padding:0 0 0 8px;margin:0 0 14px}
+#branches li{position:relative;padding:10px 0 0 22px;display:flex;align-items:center;gap:4px 14px;flex-wrap:wrap}
+#branches li:before,#branches li:after{content:"";position:absolute;left:0;border-left:2px solid #c7d3eb}
+#branches li:before{top:0;height:calc(50% + 4px);width:14px;border-bottom:2px solid #c7d3eb;border-bottom-left-radius:6px}
+#branches li:not(:last-child):after{top:50%;bottom:0}
+#branches b{color:var(--blue)}
+#branches .hash{color:#445875}
+#branches span{margin-left:auto;font:12px var(--mono)}
+@media(max-width:540px){
+  #branches .hash{order:1;flex-basis:100%;justify-content:flex-start}
+}
 .secondary{white-space:nowrap;flex-shrink:0;font-weight:500;font-size:13px;padding:0 12px;background:white;height:36px;border:1px solid var(--line)}
 #connectBtn.reconnect{color:#087560;border-color:#a2dccf;background:#eefbf7}
 .hero{background:linear-gradient(110deg,#103caf,#144ee1 64%,#4072f0);border-radius:15px;position:relative;overflow:hidden;padding:24px 26px;color:white;box-shadow:0 5px 16px #102c840d}

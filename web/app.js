@@ -82,6 +82,44 @@ function setMode(next) {
   $('hint').textContent = hints[action];
   $('submit').textContent = labels[action] + ' · Node ' + active;
 }
+function showFork(n, others) {
+  const online = [n, ...others].sort((a,b) => a.name.localeCompare(b.name));
+  const groups = new Map();
+  for (const s of online) {
+    if (!groups.has(s.tip)) groups.set(s.tip, []);
+    groups.get(s.tip).push(s);
+  }
+  // An ancestor still waiting to sync is not a competing branch.
+  const tips = Array.from(groups.values(), group => group[0]).filter(s =>
+    !online.some(peer => peer.height > s.height && peer.blocks.some(b => b.hash === s.tip)));
+  $('fork').hidden = tips.length < 2;
+  if (tips.length < 2) return;
+
+  // Console block summaries run from the tip back to genesis.
+  const common = tips[0].blocks.find(b => tips.every(s => s.blocks[s.height - b.height]?.hash === b.hash));
+  const best = bestPeer(tips);
+  const leaders = tips.filter(s => work(s) === work(best));
+  const tied = leaders.length > 1;
+  $('forkStatus').textContent = tied ? 'Work tied' : 'More work on ' + names(groups.get(best.tip));
+  $('forkRoot').textContent = 'Last common block of competing branches: #' + common.height;
+  $('branches').innerHTML = tips.map(s => {
+    const group = groups.get(s.tip);
+    const label = (group.length > 1 ? 'Nodes ' : 'Node ') + names(group) + ' · #' + s.height;
+    return '<li><b>' + escapeText(label) + '</b>' + hash(s.tip,true) +
+      '<span>' + formatWork(s) + ' work</span></li>';
+  }).join('');
+  if (tied) {
+    const choices = leaders.filter(s => s.height < 500).map(s => 'node ' + s.name);
+    $('forkNext').textContent = 'Nodes keep their branch when work is tied. ' + (choices.length ?
+      'Select ' + choices.join(' or ') + ' and mine one block. Then sync the other nodes from the branch with more work.' :
+      'The leading branches reached the demo limit. Export the ledgers before restarting.');
+  } else if (n.tip !== best.tip) {
+    $('forkNext').textContent = 'Select Sync from ' + best.name + ' to update node ' + n.name + '.';
+  } else {
+    $('forkNext').textContent = 'Switch to ' + names(others.filter(s => s.tip !== n.tip)) +
+      ' and sync each node from the leading branch.';
+  }
+}
 function showNetwork(n, others) {
   $('nodes').innerHTML = state.nodes.map(s =>
     '<button data-node="' + s.name + '" aria-pressed="' + (s.name === active) + '">' +
@@ -98,6 +136,7 @@ function showNetwork(n, others) {
   const best = bestPeer(others);
   const tiedFork = others.some(s => work(n) === work(s) && s.tip !== n.tip);
   const better = best && work(best) > work(n);
+  showFork(n, others);
   $('syncBtn').disabled = !better;
   $('syncBtn').querySelector('span').textContent = !best ? 'Sync blocks' :
     better ? 'Sync from ' + best.name : tiedFork ? 'Fork tied' :
