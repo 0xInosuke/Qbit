@@ -1,4 +1,4 @@
-"""Verify a bounded retry and a lagging source's return on the same puller."""
+"""Verify a bounded retry and link recovery and a receiver reboot on the same disk."""
 import argparse
 import json
 from pathlib import Path
@@ -89,7 +89,7 @@ def check_growth(growth, initial, first, second, final, extended):
             'expected one nine-block response and two successful empty pages')
 
 
-def check_reconnect(initial, first, second, extended, before, down, outage, up, recovered, catchup):
+def check_reconnect(initial, first, second, extended, before, down, outage, up, recovered, catchup, *, resumed=None):
     same(extended, before)
     require(before['verified'] is True, 'unverified receiver before outage')
     for row, offline in ((down, True), (up, False)):
@@ -100,12 +100,30 @@ def check_reconnect(initial, first, second, extended, before, down, outage, up, 
     check_idle(recovered, initial, first, second, extended)
     require(before['boot'] == outage['boot'] == recovered['boot'], 'receiver restarted during outage')
     request = next(row for row in recovered['attempts'] if row['source'] == 'middle')
-    require(catchup['replies'] == [dict(locator=request['locator'], anchor=second['tip'], blocks=0)],
-            'B did not serve exactly one matching empty page after reconnecting')
+    replies = [dict(locator=request['locator'], anchor=second['tip'], blocks=0)]
+    if resumed is not None:
+        check_idle(resumed, initial, first, second, extended)
+        request = next(row for row in resumed['attempts'] if row['source'] == 'middle')
+        replies.append(dict(locator=request['locator'], anchor=second['tip'], blocks=0))
+    require(catchup['replies'] == replies, 'B did not serve one matching empty page per poll')
     same(extended, catchup)
     require(catchup['boot'] == down['boot'] and catchup['anchor'] == second['tip'] and
             catchup['received'] == catchup['accepted'] == 17 and
             catchup['duplicate'] == catchup['staged'] == 0, 'wrong catch-up at B')
+
+
+def check_restart(stable, stopped, ready, offline, resumed, after):
+    for row in (stopped, ready, offline, resumed, after):
+        same(stable, row)
+    require(stable['boot'] == stopped['boot'] != ready['boot'] and stopped['daemonStopped'] is True,
+            'C did not power off and boot again')
+    require(ready['offline'] is True and offline['offline'] is True and after['offline'] is False,
+            'expected an offline ledger check before bringing C online')
+    require(all(row['boot'] == ready['boot'] for row in (offline, resumed, after)),
+            'C restarted again during recovery')
+    for row in (offline, after):
+        require(row['verified'] is True and row['utxoHash'] == stable['utxoHash'],
+                'C lost or changed its ledger across restart')
 
 
 def run(args):
@@ -152,14 +170,27 @@ def run(args):
         outage = c.act('outage')
         up = b.act('reconnect')
         recovered = c.act('recovered')
+        # halt waits for QEMU to exit. Reuse only C's disk and pinned identity.
+        stopped = c.act('halt')
+        c = lab.boot('C')
+        guests = [a, b, c]
+        ready = lab.ready(c, restored=True)
+        same(extended, ready)
+        offline = c.act('audit')
+        same(extended, offline)
+        require(offline['offline'] and offline['verified'] and offline['utxoHash'] == stable['utxoHash'],
+                'C did not restore the ledger from disk')
+        resumed = c.act('resume')
         catchup = b.act('seed')
-        check_reconnect(initial, first, second, extended, stable, down, outage, up, recovered, catchup)
         # Split B's 17-33 response at 24. Restore one envelope and drop the
         # comma between the two ranges to recover the original 17-24 size.
         suffix = catchup['bytes'] - extended['bytes'] + empty_bytes(initial, final) - 1
         check_transfer(result, initial, first, second, (prefix, middle, suffix), released)
         audits = [guest.act('audit') for guest in guests]
-        require(all(row['boot'] == result['boot'] for row in (before, idle, after, growth, stable, audits[-1])),
+        check_restart(stable, stopped, ready, offline, resumed, audits[-1])
+        check_reconnect(initial, first, second, extended, stable, down, outage, up, recovered,
+                        catchup, resumed=resumed)
+        require(all(row['boot'] == result['boot'] for row in (before, idle, after, growth, stable)),
                 'receiver restarted between pulls')
         require(stable['utxoHash'] == audits[-1]['utxoHash'], 'receiver ledger changed across outage')
         for row in audits:
