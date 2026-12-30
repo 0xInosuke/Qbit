@@ -66,7 +66,8 @@ async function serve(rpc) {
   const closeSnapshot = await listenTransport({ link, port: snapshot, serve(ids) {
     assert.equal(prefix.tipHeight, 8);
     if (ids.includes(prefix.tip)) return atTip;
-    assert.deepEqual(ids, [GENESIS]);
+    // At 33 the ordinary locator skips the entire snapshot except genesis.
+    assert.equal(ids.at(-1), GENESIS);
     return prefix;
   } });
   return {
@@ -90,7 +91,7 @@ async function serve(rpc) {
   };
 }
 
-function receive(rpc) {
+function receive(rpc, restored = false) {
   const [a, b] = link.remotes;
   const routes = { slow: [a, live], prefix: [a, snapshot], middle: [b, live] };
   const initial = Promise.withResolvers(), retry = Promise.withResolvers();
@@ -114,6 +115,7 @@ function receive(rpc) {
     // Allow the prefix request to finish on a busy emulated guest before
     // the scheduler takes the middle source's locator.
     hosts: Object.keys(routes), graceMs: 5000,
+    checkpointDir: '/data/regtest', checkpointScope: JSON.stringify(routes),
     async rpc(method, ...args) {
       const result = await rpc(method, ...args);
       if (poll && method === 'submitblock') {
@@ -125,8 +127,8 @@ function receive(rpc) {
     },
     async fetchPage(source, locator, signal) {
       // An alternate must not advance C until C sees the slow response.
-      if (source === 'prefix') await initial.promise;
-      if (source === 'middle') await retry.promise;
+      if (!poll && source === 'prefix') await initial.promise;
+      if (!poll && source === 'middle') await retry.promise;
       const row = { source, anchor: locator[0], bytes: 0 };
       const delayed = source === 'slow' && !poll;
       if (delayed) {
@@ -151,7 +153,7 @@ function receive(rpc) {
   });
   // A failed peer can leave a header barrier unresolved. Bound the whole
   // exchange, including time before the transport opens a socket.
-  const result = Promise.race([pull(), new Promise((_, reject) => {
+  const result = restored ? undefined : Promise.race([pull(), new Promise((_, reject) => {
     setTimeout(() => reject(new Error('Retry trial timed out')), 60_000).unref();
   })]).then(sync => ({ sync, attempts }));
   return {
@@ -219,6 +221,13 @@ async function run() {
         break;
       case 'release': details = server.release(); break;
       case 'collect': details = await transfer.result; break;
+      case 'resume':
+        assert.ok(id === 'C' && !transfer && offline());
+        transfer = receive(rpc, true);
+        execFileSync('/bin/ip', ['link', 'set', 'eth0', 'up']);
+        assert.equal(offline(), false);
+        details = await transfer.poll(true);
+        break;
       case 'idle':
       case 'growth':
       case 'outage':
@@ -227,7 +236,7 @@ async function run() {
         await verifyLab(rpc);
         const verified = await node.rpc('verifychain', 4, 0);
         const { hash_serialized_3: utxoHash } = await node.rpc('gettxoutsetinfo', 'hash_serialized_3');
-        details = { verified, utxoHash };
+        details = { verified, utxoHash, offline: offline() };
         break;
       }
       case 'halt': return emit(command, { daemonStopped: true });

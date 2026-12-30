@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
-import { verifyRefresh } from './refresh-evidence.mjs';
+import { cancellationRelay, verifyRefresh } from './refresh-evidence.mjs';
 
 const root = new URL('../', import.meta.url);
 const read = file => readFileSync(new URL(file, root));
@@ -250,7 +250,7 @@ function checkRun(run, sources, daemon, archived) {
 export function verifyStability(legacy = record('v0.8/stability'), prior = record('v0.12-dev.36/stability'),
                                 current = record('v0.12-dev.37/stability')) {
   const baseline = checkBaseline();
-  const sources = Object.fromEntries(files.map(file => [file, sha(file)]));
+  const sources = Object.fromEntries(files.map(file => [file, file === relay ? cancellationRelay : sha(file)]));
   const historical = { ...sources, 'core/relay-transport.mjs': originalTransport };
   assert.equal(new Set([sources[relay], originalRelay, importRelay]).size, 3);
   assert.notEqual(sources['core/relay-transport.mjs'], originalTransport);
@@ -274,12 +274,11 @@ export function verifyImportGrace(previous = record('v0.12-dev.36/import-previou
   const overlap = {
     alternateAnchor: genesis, received: 16, accepted: 8, duplicate: 8, responseBodyBytes: 8546,
   };
-  const live = sha(relay);
-  assert.equal(new Set([live, originalRelay, importRelay]).size, 3);
+  assert.equal(new Set([cancellationRelay, originalRelay, importRelay]).size, 3);
   assert.ok(Date.parse(previous.completedUTC) < Date.parse(prior.completedUTC));
   assert.ok(Date.parse(prior.completedUTC) < Date.parse(current.completedUTC));
   const observations = new Set([genesis]);
-  for (const [run, relaySha256] of [[previous, originalRelay], [prior, importRelay], [current, live]]) {
+  for (const [run, relaySha256] of [[previous, originalRelay], [prior, importRelay], [current, cancellationRelay]]) {
     const { tip, utxoHash, completedUTC } = run;
     for (const value of [tip, utxoHash]) {
       assert.match(value, hash);

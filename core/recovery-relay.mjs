@@ -1,4 +1,8 @@
 // v0.8 receiver. Preserve the original wire format and validation path.
+import { randomUUID } from 'node:crypto';
+import { closeSync, constants, fstatSync, fsyncSync, openSync, readFileSync,
+  renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { loadLink } from '../link.mjs';
@@ -6,20 +10,88 @@ import { relayRpc } from './relay-cli.mjs';
 import { listenTransport, requestBlocks, StaleLocatorError } from './relay-transport.mjs';
 import { GENESIS, applyBatch, blockBatch, locatorFor, verifyLab } from './private-relay.mjs';
 
+// This file is a locator hint. Only Core can establish local chain membership.
+function checkpointFile(directory, scope, hosts) {
+  const path = join(directory, 'relay-checkpoints.json');
+  const limit = 4096;
+  let saved;
+  function read() {
+    let fd;
+    try {
+      fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+      const stat = fstatSync(fd);
+      if (!stat.isFile() || (stat.mode & 0o077)) throw new Error('Expected a private checkpoint file');
+      if (stat.size > limit) return;
+      saved = readFileSync(fd, 'utf8');
+      return JSON.parse(saved);
+    } catch (error) {
+      if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error;
+    } finally {
+      if (fd !== undefined) closeSync(fd);
+    }
+  }
+  return {
+    async restore(rpc, tip) {
+      const state = read();
+      const valid = new Map();
+      if (state?.version !== 1 || state.genesis !== GENESIS || state.scope !== scope ||
+          state.tip !== tip || !Array.isArray(state.peers) || state.peers.length !== hosts.length ||
+          !state.peers.every((pair, i) => Array.isArray(pair) && pair.length === 2 && pair[0] === hosts[i])) {
+        return valid;
+      }
+      for (const [host, hash] of state.peers) {
+        if (typeof hash !== 'string' || !/^[0-9a-f]{64}$/.test(hash) || hash === GENESIS) continue;
+        let header;
+        try { header = await rpc('getblockheader', hash); }
+        catch (error) {
+          if (error.code === -5) continue;
+          throw error;
+        }
+        if (header.confirmations > 0 && await rpc('getblockhash', header.height) === hash) {
+          valid.set(host, hash);
+        }
+      }
+      return valid;
+    },
+    save(tip, checkpoints) {
+      const peers = hosts.map(host => [host, checkpoints.get(host) ?? null]);
+      const data = JSON.stringify({ version: 1, genesis: GENESIS, scope, tip, peers });
+      if (data === saved) return;
+      if (Buffer.byteLength(data) > limit) throw new Error('Checkpoint size limit exceeded');
+      const temp = path + '.' + randomUUID();
+      const fd = openSync(temp, 'wx', 0o600);
+      try {
+        try { writeFileSync(fd, data); fsyncSync(fd); }
+        finally { closeSync(fd); }
+        renameSync(temp, path);
+      } catch (error) {
+        unlinkSync(temp);
+        throw error;
+      }
+      const parent = openSync(directory, 'r');
+      try { fsyncSync(parent); }
+      finally { closeSync(parent); }
+      saved = data;
+    },
+  };
+}
+
 // Give the first peer a head start. A slow peer must not hold up all others.
 // Imports are serialized, including when the timer triggers overlapping reads.
-export function recoveryPuller({rpc,hosts,fetchPage,graceMs=15_000}) {
+export function recoveryPuller({rpc,hosts,fetchPage,graceMs=15_000,checkpointDir,checkpointScope=''}) {
   if (!Array.isArray(hosts) || hosts.length < 1 || hosts.length > 4 ||
       new Set(hosts).size !== hosts.length || !Number.isInteger(graceMs) || graceMs < 1 || graceMs > 30_000) {
     throw new Error('Invalid recovery configuration');
   }
-  const checkpoints = new Map();
+  const file = checkpointDir === undefined ? null : checkpointFile(checkpointDir, checkpointScope, hosts);
+  let checkpoints;
   let inFlight, preferred = hosts[0];
   async function round() {
     let queue = Promise.resolve();
     const rows = new Map();
     const waiting = new Set();
     let base = await locatorFor(rpc);
+    checkpoints ??= file ? await file.restore(rpc, base[0]) : new Map();
 
     // A second import can join while the first refreshes the locator.
     async function drainImports() {
@@ -104,6 +176,7 @@ export function recoveryPuller({rpc,hosts,fetchPage,graceMs=15_000}) {
       } finally { clearTimeout(timer); }
     }
     await Promise.all(pending);
+    file?.save(base[0], checkpoints);
     const sources = hosts.map(host=>rows.get(host));
     const healthy = order.filter(h=>rows.get(h).ok);
     preferred = healthy.find(h=>rows.get(h).accepted > 0) ?? healthy[0] ?? hosts[0];
@@ -114,10 +187,10 @@ export function recoveryPuller({rpc,hosts,fetchPage,graceMs=15_000}) {
   return () => inFlight ??= round().finally(()=>{ inFlight=undefined; });
 }
 
-export async function startRecoveryRelay({rpc,link,port=4719}) {
+export async function startRecoveryRelay({rpc,link,port=4719,checkpointDir}) {
   await verifyLab(rpc);
   const run = recoveryPuller({
-    rpc, hosts:link.remotes,
+    rpc, hosts:link.remotes, checkpointDir, checkpointScope:JSON.stringify([link.host, port]),
     fetchPage:(host, locator, signal) => requestBlocks(link, host, port, locator, signal),
   });
   const stop = await listenTransport({link,port,serve:locator=>blockBatch(rpc,locator)});
@@ -171,7 +244,8 @@ if (import.meta.main) {
       for (const sig of ['SIGINT','SIGTERM']) process.once(sig,()=>stop.abort());
       const open = async ()=>{
         const rpc = relayRpc(v.datadir,+v.rpcport);
-        return {rpc,relay:await startRecoveryRelay({rpc,link:loadLink(v.link),port:+v.port})};
+        return {rpc,relay:await startRecoveryRelay({rpc,link:loadLink(v.link),port:+v.port,
+          checkpointDir:join(v.datadir,'regtest')})};
       };
       await follow({open,interval:+v.interval*1000,signal:stop.signal,
         report:data=>console.log(JSON.stringify({time:new Date().toISOString(),...data}))});

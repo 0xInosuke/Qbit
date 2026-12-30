@@ -6,7 +6,7 @@ This is a private regtest checkpoint. Use the same offline `qbitd-lab` and pinne
 node core/recovery-relay.mjs --datadir "$HOME/qbit-wallet-lab" --link "$HOME/qbit-link" --interval 10
 ```
 
-The HTTP block format, legacy paired links, TLS 1.3 identities and Core validation rules are unchanged. A pull gives the preferred source up to 15 seconds before starting another request. An unavailable source falls back to the next peer. Once a page updates Core the next request advertises the new local tip, including a valid prefix preceding a rejected block. Each source retains an in-memory checkpoint for lagging or competing branches. Parallel requests after the grace period can still overlap. Concurrent callers share a single round.
+The HTTP block format, legacy paired links, TLS 1.3 identities and Core validation rules are unchanged. A pull gives the preferred source up to 15 seconds before starting another request. An unavailable source falls back to the next peer. Once a page updates Core the next request advertises the new local tip, including a valid prefix preceding a rejected block. The relay tracks lagging and competing branches in memory. The command also [saves locator hints](#restart-the-receiver-at-height-33) for the next startup. Parallel requests after the grace period can still overlap. Concurrent callers share a single round.
 
 The process reports each source separately. If a previously verified daemon restarts, the follower closes its listener, reloads the local cookie and requires the original chain, genesis, version, wallet capability and disabled P2P checks to succeed before serving again. The first startup requires a working local node. Use Ctrl+C to stop.
 
@@ -139,10 +139,45 @@ snapshot still uses its own checkpoint at 8.
 | B catches up from A | 1 of 1 | 17 | 0 | 8,766 |
 
 C submits no blocks in either poll. Its UTXO digest must remain unchanged.
-B then downloads only blocks 17–33. All three guests must agree on the
-tip, chainwork and UTXO digest and pass `verifychain 4 0`. This checks
-one link outage on the same boots. It does not establish that checkpoints
-survive restarting the receiver.
+B stays at height 16 for a second request after C restarts.
+
+### Restart the receiver at height 33
+
+C shuts down the daemon and powers off. A fresh VM boots from C's disk
+with Ethernet disabled. It must report the old tip, chainwork, empty
+mempool and UTXO digest and pass `verifychain 4 0` before going online.
+On the first poll the ordinary locator omits heights 8 and 16. The relay
+adds each source's own saved block hash immediately after the tip.
+
+| First poll after reboot | Replies | Received | Repeats | Submissions | JSON body bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Previous in-memory relay | 3/3 | 15 | 15 | 15 | 8,332 |
+| Relay with saved checkpoints | 3/3 | 0 | 0 | 0 | 850 |
+
+The control downloaded eight blocks from the snapshot and seven from B.
+Both versions ended at the same height. Counting bodies and submissions
+distinguishes the two outcomes. B independently records both requests
+from C and then downloads only blocks 17–33. A, B and C must agree on
+the ledger and pass level-four chain verification. Each run uses three
+isolated guests on one host. This covers a clean power-off, with no
+claim about an interrupted write or a new continuous soak.
+
+The CLI uses `regtest/relay-checkpoints.json` under the node data
+directory. Keep the directory private and writable with one relay
+writer. Library callers opt in by passing `checkpointDir` to
+`startRecoveryRelay` or `recoveryPuller`. For custom routes supply a
+stable `checkpointScope` string to the puller that identifies their
+endpoints. The file contains no credentials or wallet data.
+
+The relay writes a changed snapshot atomically after a completed poll.
+It checks the version, genesis, local tip, scope and ordered sources
+before reusing any entries. Core must confirm each hint on the active
+chain. Side-branch cursors remain usable only in the live session.
+Missing, malformed or stale data falls back to ordinary synchronization,
+which may repeat blocks. Unsafe file types or permissions and I/O errors
+fail the poll. If the CLI reports `waiting for local lab`, check the
+directory, file permissions and local daemon. Block validation and the
+wire format are unchanged.
 
 Run the [self-contained test](../test/recovery-relay.test.mjs) with Node.js
 24. The second command also needs the pinned offline daemon, isolated VM

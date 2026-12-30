@@ -7,6 +7,8 @@ import { GENESIS } from '../core/private-relay.mjs';
 
 const root = new URL('../', import.meta.url);
 const read = path => readFileSync(new URL(path, root));
+// The dev.37 trials used the in-memory relay before restart persistence.
+export const cancellationRelay = '66cae5e18abab52100de393fa997ad195f97e19240958bde8e8f45b1bafb0081';
 const sources = [
   'link.mjs', 'lab/refresh-guest.mjs', 'core/test-core.mjs', 'core/keypath.mjs',
   'core/bitcoin-rules.mjs', 'core/relay-cli.mjs', 'core/private-relay.mjs',
@@ -70,7 +72,8 @@ export function verifyRefresh(report = JSON.parse(read('evidence/v0.12-dev.37/re
   assert.equal(report.topology, 'Three QEMU TCG Linux guests on one host, private socketpair Ethernet');
   assert.equal(report.daemon_sha256, JSON.parse(read('evidence/v0.8/stability.json')).daemon_sha256);
   assert.deepEqual(report.source_sha256, Object.fromEntries(sources.map(path =>
-    [path, createHash('sha256').update(read(path)).digest('hex')])));
+    [path, path === 'core/recovery-relay.mjs' ? cancellationRelay :
+      createHash('sha256').update(read(path)).digest('hex')])));
   assert.ok(Date.parse(report.started_utc) < Date.parse(report.completed_utc));
   assert.ok(Array.isArray(report.events) && report.events.length === 22);
 

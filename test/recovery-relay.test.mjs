@@ -4,6 +4,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
+import { mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import { requestFreshBlocks } from '../core/body-refresh.mjs';
@@ -49,6 +52,7 @@ function receiver(chain=branch(0)) {
       case 'getblockchaininfo': return {blocks:active.length-1,bestblockhash:active.at(-1)};
       case 'getblockhash': return active[arg];
       case 'getblockheader': {
+        if (!stored.has(arg)) throw Object.assign(new Error('Block not found'), { code: -5 });
         const {height} = stored.get(arg);
         return {height,confirmations:active[height] === arg ? active.length-height : -1};
       }
@@ -396,6 +400,95 @@ test('one retry counts the overlap, then both checkpoints survive an idle poll a
     assert.deepEqual(target.submitted, [...submitted, ...ids.slice(25)]);
     assert.deepEqual(target.active, ids);
   }
+});
+
+async function checkpointLab(t) {
+  const checkpointDir = mkdtempSync(join(tmpdir(), 'qbit-relay-'));
+  t.after(() => rmSync(checkpointDir, { recursive: true, force: true }));
+  const source = branch(34);
+  const heights = new Map([[A, 8], [B, 16], [C, 33]]);
+  // Each call starts a fresh puller. Only the checkpoint directory survives.
+  async function poll({ target = receiver(branch(33)), fault, requests = [] } = {}) {
+    const stats = await recoveryPuller({
+      rpc: target.rpc, hosts: [...heights.keys()], checkpointDir, checkpointScope: 'lab-1',
+      fetchPage(host, locator) {
+        if (host === B && fault === 'offline') throw new Error('disconnected');
+        const reply = page(source, locator, heights.get(host));
+        requests.push([host, locator, reply.data.anchor]);
+        if (host === B && fault === 'invalid') reply.data.tip = GENESIS;
+        return reply;
+      },
+    })();
+    return { target, requests, stats };
+  }
+  const initial = await poll({ target: receiver() });
+  assert.deepEqual(initial.stats.sources.map(s => s.accepted), [8, 8, 17]);
+  return { poll, heights, ids: source.ids, file: join(checkpointDir, 'relay-checkpoints.json') };
+}
+
+test('a fresh receiver restores both sparse checkpoints after an outage and pulls only new work', async t => {
+  const { poll, heights, ids } = await checkpointLab(t);
+  const outage = await poll({ fault: 'offline' });
+  assert.deepEqual(outage.stats.sources.map(s => s.ok), [true, false, true]);
+  const { target, requests, stats } = await poll();
+  const [tip, ...tail] = await locatorFor(target.rpc);
+  assert.deepEqual(requests, [
+    [A, [tip, ids[8], ...tail], ids[8]],
+    [B, [tip, ids[16], ...tail], ids[16]],
+    [C, [tip, ...tail], ids[33]],
+  ]);
+  assert.ok(stats.sources.every(s => s.ok));
+  assert.deepEqual([stats.received, stats.duplicate, stats.staged], [0, 0, 0]);
+  assert.deepEqual(target.submitted, []);
+  assert.deepEqual(target.active, ids.slice(0, 34));
+  heights.set(C, 34);
+  const next = await poll();
+  assert.deepEqual([next.stats.received, next.stats.accepted, next.stats.duplicate], [1, 1, 0]);
+  assert.deepEqual(next.target.submitted, [ids[34]]);
+  assert.deepEqual(next.target.active, ids);
+});
+
+test('missing, malformed, stale and unrelated caches fall back to the ordinary locator', async t => {
+  const { poll, file, ids } = await checkpointLab(t);
+  const saved = JSON.parse(readFileSync(file, 'utf8'));
+  rmSync(file);
+  for (const contents of [undefined, '{', JSON.stringify({ ...saved, tip: ids[32] }),
+    JSON.stringify({ ...saved, scope: 'another-lab' })]) {
+    if (contents !== undefined) writeFileSync(file, contents, { mode: 0o600 });
+    const { target, requests, stats } = await poll();
+    const base = await locatorFor(target.rpc);
+    assert.deepEqual(requests, [[A, base, GENESIS], [B, base, ids[9]], [C, base, ids[33]]]);
+    assert.ok(stats.sources.every(s => s.ok));
+    assert.deepEqual([stats.received, stats.duplicate, stats.accepted], [15, 15, 0]);
+    assert.deepEqual(target.active, ids.slice(0, 34));
+  }
+});
+
+test('an unknown block cannot seed a locator and a rejected page clears only its own checkpoint', async t => {
+  const { poll, file, ids } = await checkpointLab(t);
+  const saved = JSON.parse(readFileSync(file, 'utf8'));
+  saved.peers.find(([host]) => host === B)[1] = ids[34];
+  writeFileSync(file, JSON.stringify(saved));
+  const fallback = await poll();
+  assert.ok(fallback.requests.every(([, locator]) => !locator.includes(ids[34])));
+  assert.equal(fallback.stats.sources.find(s => s.host === B).duplicate, 7);
+  const bad = await poll({ fault: 'invalid' });
+  assert.deepEqual(bad.stats.sources.map(s => s.ok), [true, false, true]);
+  const retry = await poll();
+  assert.deepEqual(retry.stats.sources.map(s => s.duplicate), [0, 7, 0]);
+  assert.deepEqual(retry.target.active, ids.slice(0, 34));
+});
+
+test('a checkpoint symlink stops recovery before any peer request and leaves its target untouched', async t => {
+  const { poll, file } = await checkpointLab(t);
+  const original = readFileSync(file);
+  const target = file + '.other';
+  renameSync(file, target);
+  symlinkSync(target, file);
+  const requests = [];
+  await assert.rejects(poll({ requests }));
+  assert.deepEqual(requests, []);
+  assert.deepEqual(readFileSync(target), original);
 });
 
 test('a rejected tail refreshes a waiting primary once from the accepted prefix', async t => {
