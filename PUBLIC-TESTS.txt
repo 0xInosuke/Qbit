@@ -3,6 +3,7 @@ test/backup.test.mjs
 test/bitcoin-rules.test.mjs
 test/body-refresh.test.mjs
 test/chain.test.mjs
+test/console-fork.test.mjs
 test/console-timeout.test.mjs
 test/demo-lab.test.mjs
 test/difficulty.test.mjs

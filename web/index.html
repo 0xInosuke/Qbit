@@ -47,6 +47,13 @@
             <button id="verifyBtn" class="secondary"><svg><use href="#shield"/></svg>Verify chain</button>
           </div>
         </div>
+        <section id="fork" class="panel" aria-labelledby="forkTitle" hidden>
+          <div class="subtitle"><h2 id="forkTitle">Chain fork</h2><b id="forkStatus"></b></div>
+          <p id="forkRoot"></p>
+          <ul id="branches"></ul>
+          <p id="forkNext" role="status"></p>
+          <p class="muted">Switching branches can reverse payments and rewards. Only online nodes with matching tip hashes can share pending transactions.</p>
+        </section>
         <div class="hero">
           <svg viewBox="0 0 330 190" class="graphic" aria-hidden="true">
             <defs>
