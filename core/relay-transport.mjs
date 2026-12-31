@@ -6,6 +6,7 @@ import { privateIP } from '../link.mjs';
 export const MAX_REPLY = 9 * 1024 * 1024;
 const PREFIX = '/qbit/v1/blocks?locator=';
 const TIP = '/qbit/v1/tip';
+const CONDITION = '&tip=';
 const validTip = id => typeof id === 'string' && /^[0-9a-f]{64}$/.test(id);
 const CONNECT_MS = 5000;
 const TOTAL_MS = 60000;
@@ -26,22 +27,26 @@ function validLocator(hashes) {
 function parseRequest(req, authority) {
   if (req.method !== 'GET' || req.httpVersion !== '1.1' || req.headers.host !== authority ||
       req.headersDistinct.host?.length !== 1 ||
-      req.url.length > PREFIX.length + 64 * 65 - 1) return;
+      req.url.length > PREFIX.length + 64 * 65 - 1 + CONDITION.length + 64) return;
   // The client sends only Host and Connection. Disallow body framing, upgrades
   // and proxy headers even on an otherwise valid authenticated connection.
   if (Object.keys(req.headers).some(name => name !== 'host' && name !== 'connection') ||
       (req.headers.connection ?? 'close').toLowerCase() !== 'close') return;
   if (req.url === TIP) return TIP;
   if (!req.url.startsWith(PREFIX)) return;
-  const hashes = req.url.slice(PREFIX.length).split(',');
-  if (validLocator(hashes)) return hashes;
+  const [list, expectedTip, extra] = req.url.slice(PREFIX.length).split(CONDITION);
+  const hashes = list.split(',');
+  if (extra !== undefined || !validLocator(hashes)) return;
+  if (expectedTip !== undefined && expectedTip !== hashes[1]) return;
+  return {hashes, expectedTip};
 }
 
-function reply(res, status, body = '{"error":"Block request failed"}') {
+function reply(res, status, body = '{"error":"Block request failed"}', headers = {}) {
   if (res.destroyed) return;
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Content-Length': Buffer.byteLength(body), 'Connection': 'close', 'Cache-Control': 'no-store',
+    ...headers,
   });
   res.end(body);
 }
@@ -54,17 +59,21 @@ export async function listenTransport({link, port, serve, serveTip}) {
   const deadlines = new WeakMap();
   const server = link.createServer(async (req, res) => {
     clearTimeout(deadlines.get(req.socket));
-    const hashes = parseRequest(req, authority);
-    if (!hashes || (hashes === TIP && !serveTip)) return reply(res, 400);
+    const query = parseRequest(req, authority);
+    if (!query || ((query === TIP || query.expectedTip) && !serveTip)) return reply(res, 400);
     if (active >= 4) return reply(res, 503);
     active++;
     try {
-      if (hashes === TIP) {
+      if (query === TIP) {
         const id = await serveTip();
         if (!validTip(id)) return reply(res, 503);
-        return reply(res, 200, JSON.stringify(id));
+        return reply(res, 200, JSON.stringify(id), {'X-Qbit-Tip-Guard':'1'});
       }
-      const body = JSON.stringify(await serve(hashes));
+      const page = await serve(query.hashes);
+      // Compare against the actual snapshot used for this page. A separate
+      // tip read before assembling the page would leave another race.
+      if (query.expectedTip && page.tip !== query.expectedTip) return reply(res, 409, '');
+      const body = JSON.stringify(page);
       if (Buffer.byteLength(body) > MAX_REPLY) return reply(res, 413);
       reply(res, 200, body);
     } catch {
@@ -116,9 +125,16 @@ export class StaleLocatorError extends Error {
   }
 }
 
-export async function requestBlocks(link, host, port, locator, superseded) {
-  if (!validLocator(locator)) throw new Error('Invalid private block request');
-  return request(link, host, port, PREFIX + locator.join(','), MAX_REPLY, superseded);
+export class PeerTipChangedError extends Error {}
+
+export async function requestBlocks(link, host, port, locator, superseded, expectedTip) {
+  if (!validLocator(locator) || (expectedTip !== undefined && expectedTip !== locator[1])) {
+    throw new Error('Invalid private block request');
+  }
+  const suffix = expectedTip ? CONDITION + expectedTip : '';
+  const page = await request(link, host, port, PREFIX + locator.join(',') + suffix, MAX_REPLY, superseded, !!expectedTip);
+  if (!page) throw new PeerTipChangedError('Private peer tip changed');
+  return page;
 }
 
 export async function requestTip(link, host, port, superseded) {
@@ -127,7 +143,7 @@ export async function requestTip(link, host, port, superseded) {
   return reply;
 }
 
-async function request(link, host, port, path, limit, superseded) {
+async function request(link, host, port, path, limit, superseded, guarded = false) {
   endpoint(host, port);
   if (!privateIP(link.host) || link.host === host) {
     throw new Error('Invalid private block request');
@@ -167,9 +183,11 @@ async function request(link, host, port, path, limit, superseded) {
     clearTimeout(connect);
     const h = response.headers;
     const length = h['content-length'];
-    if (response.statusCode !== 200 || !['application/json', 'application/json; charset=utf-8'].includes(h['content-type']) ||
-        (h['content-encoding'] ?? 'identity') !== 'identity' || h['transfer-encoding'] !== undefined ||
-        !/^[1-9][0-9]{0,6}$/.test(length) || Number(length) > limit) throw new Error();
+    if (!['application/json', 'application/json; charset=utf-8'].includes(h['content-type']) ||
+        (h['content-encoding'] ?? 'identity') !== 'identity' || h['transfer-encoding'] !== undefined) throw new Error();
+    const changed = guarded && response.statusCode === 409 && length === '0';
+    if (!changed && (response.statusCode !== 200 ||
+        !/^[1-9][0-9]{0,6}$/.test(length) || Number(length) > limit)) throw new Error();
     const body = Buffer.alloc(Number(length));
     let bytes = 0;
     for await (const chunk of response) {
@@ -177,7 +195,9 @@ async function request(link, host, port, path, limit, superseded) {
       bytes += chunk.copy(body, bytes);
     }
     if (controller.signal.aborted || !response.complete || bytes !== body.length) throw new Error();
+    if (changed) return;
     const data = JSON.parse(new TextDecoder('utf-8', {fatal:true}).decode(body));
+    if (path === TIP && h['x-qbit-tip-guard'] === '1') return {data, bytes, guarded:true};
     return {data, bytes};
   } catch {
     response?.destroy();

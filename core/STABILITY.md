@@ -406,11 +406,50 @@ repeat download of 12 blocks in a separate three-process control.
 empty. All three guests agreed on height, tip, chainwork and UTXO digest,
 had empty mempools and passed `verifychain 4 0`.
 
-The measured peers shared a stable chain during each tip and page exchange.
-A legacy server, failed probe or unknown hash falls back to the ordinary
-locator. That fallback and a tip change between requests can still produce
-repeats. These runs on one host do not establish 24-hour recovery,
-cross-host reliability or native Bitcoin P2P behavior.
+These runs used a stable chain during each tip and page exchange.
+The separate day-long outage experiment uses the earlier relay build.
+Short runs add no time to that experiment.
+
+## When the peer advances during a request
+
+At height 41, C checks B's tip at 16. B then reaches 28 while handling
+C's block request. The old request would send 17–28 even though C already
+has them. With both recovery peers upgraded, C sends B's locally verified
+tip as a condition on the page. B compares it with the tip of the actual
+page snapshot before sending any body. A mismatch returns HTTP 409 with
+zero body bytes. A second tip read lets C request an empty page at 28.
+
+A complete, empty conflict on a conditional read shares the single retry
+with local locator refresh. Two conflicts defer the peer until the next
+round. The old checkpoint survives and `tipChanges` records both conflicts.
+In the three-process check B advanced from 28 to 30 and then 32. C retained
+28 on disk and settled at the next poll without receiving any blocks from B.
+When B subsequently caught up and mined 42–45, C received only those four.
+
+Run the [three-guest comparison](../lab/moving.py) with fresh report names,
+the VM tools and the pinned offline daemon. Each run starts a new chain.
+
+```sh
+python3 -B lab/moving.py "$TOOLS" "$OFFLINE_DAEMON" "$CONTROL_REPORT" --control
+python3 -B lab/moving.py "$TOOLS" "$OFFLINE_DAEMON" "$GUARDED_REPORT"
+```
+
+| B during C's request | B's page bytes | B's tip bytes | Bodies at C | Repeats |
+| --- | ---: | ---: | --- | ---: |
+| 16 to 28, condition omitted | 6,271 | 66 | 17–28 | 12 |
+| 16 to 28, conditional | 284 | 132 | none | 0 |
+| 28 to 41, then mines to 44, conditional | 1,780 | 132 | 42–44 | 0 |
+
+The control omits the condition only for the first race. In both runs B
+imports blocks and mines inside the handler for the second request. All
+three nodes finish at 44 with the same tip, chainwork, UTXO digest, empty
+mempools and successful level-four chain checks. The final polls are empty.
+Counts cover decoded response bodies, excluding headers and TLS framing.
+
+The guard applies to a lagging peer on the local active chain. Older
+servers, a failed initial probe, concurrent downloads from multiple
+sources and competing branches can still produce repeats. These trials
+use an isolated confirmed-block relay on a single host.
 
 ## Retrieve the remaining blocks from a slow peer
 

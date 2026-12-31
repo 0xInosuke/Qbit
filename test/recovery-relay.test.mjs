@@ -12,7 +12,7 @@ import { setImmediate as nextTurn } from 'node:timers/promises';
 import { requestFreshBlocks } from '../core/body-refresh.mjs';
 import { GENESIS, locatorFor, MAX_BLOCKS } from '../core/private-relay.mjs';
 import { recoveryPuller, follow } from '../core/recovery-relay.mjs';
-import { StaleLocatorError } from '../core/relay-transport.mjs';
+import { PeerTipChangedError, StaleLocatorError } from '../core/relay-transport.mjs';
 
 const A = '10.20.0.1', B = '10.20.0.2', C = '10.20.0.3';
 const sha = b => createHash('sha256').update(b).digest();
@@ -1073,4 +1073,85 @@ test('a tip probe interrupted by another import retries once with the new local 
   assert.equal(stats.sources[1].refreshed, true);
   assert.ok(stats.sources.every(s => s.ok));
   assert.deepEqual([stats.received, stats.accepted, stats.duplicate], [121, 121, 0]);
+});
+
+test('a peer that advances in the gap gets one guarded retry and sends only unseen work', async () => {
+  const source = branch(44);
+  for (const next of [28, 32, 44]) {
+    const target = receiver(branch(41));
+    let height = 16;
+    const sent = [];
+    const poll = recoveryPuller({
+      rpc:target.rpc, hosts:[B],
+      fetchTip:() => ({...response(source.ids[height]), guarded:true}),
+      fetchPage(_, locator, signal, expectedTip) {
+        sent.push([source.ids.indexOf(locator[1]), source.ids.indexOf(expectedTip)]);
+        height = next;
+        if (expectedTip && expectedTip !== source.ids[height]) throw new PeerTipChangedError();
+        return page(source, locator, height);
+      },
+    });
+    const stats = await poll();
+    assert.deepEqual(sent, [[16,16], next > 41 ? [40,-1] : [next,next]]);
+    assert.equal(stats.sources[0].tipChanges, 1);
+    assert.equal(stats.sources[0].tipBytes, 132);
+    assert.equal(stats.sources[0].ok, true);
+    assert.equal(stats.duplicate, 0);
+    assert.equal(stats.received, Math.max(0,next-41));
+    assert.deepEqual(target.submitted, source.ids.slice(42,next+1));
+    assert.equal((await poll()).received, 0);
+  }
+});
+
+test('a second peer advance or lost guard defers safely without a third request or checkpoint update', async t => {
+  const checkpointDir = mkdtempSync(join(tmpdir(), 'qbit-moving-'));
+  t.after(() => rmSync(checkpointDir, {recursive:true, force:true}));
+  const file = join(checkpointDir, 'relay-checkpoints.json');
+  const source = branch(41);
+  for (const change of ['twice','downgrade','offline']) {
+    const target = receiver(source);
+    const state = JSON.stringify({version:1, genesis:GENESIS, scope:'', tip:source.ids[41], peers:[[B,source.ids[16]]]});
+    writeFileSync(file, state, {mode:0o600});
+    let probes = 0, requests = 0, moving = true;
+    const poll = recoveryPuller({
+      rpc:target.rpc, hosts:[B], checkpointDir,
+      fetchTip() {
+        probes++;
+        if (moving && probes === 2 && change === 'offline') throw new Error('no tip');
+        return {...response(source.ids[probes === 1 ? 16 : 28]), guarded:!(probes === 2 && change === 'downgrade')};
+      },
+      fetchPage(_, locator, signal, expectedTip) {
+        requests++;
+        assert.ok(expectedTip);
+        if (moving) throw new PeerTipChangedError();
+        return page(source, locator, 28);
+      },
+    });
+    const first = await poll();
+    assert.equal(probes, 2);
+    assert.equal(requests, change === 'twice' ? 2 : 1);
+    assert.equal(first.sources[0].tipChanges, requests);
+    assert.equal(first.sources[0].ok, false);
+    assert.equal(first.received, 0);
+    assert.equal(readFileSync(file,'utf8'), state);
+    moving = false;
+    const settled = await poll();
+    assert.ok(settled.sources[0].ok);
+    assert.equal(settled.received, 0);
+    assert.deepEqual(JSON.parse(readFileSync(file)).peers, [[B,source.ids[28]]]);
+  }
+});
+
+test('legacy tip replies retain the ordinary locator and expose repeated downloads', async () => {
+  const source = branch(41);
+  const target = receiver(source);
+  const stats = await recoveryPuller({
+    rpc:target.rpc, hosts:[B], fetchTip:() => response(source.ids[16]),
+    fetchPage(_, locator, signal, expectedTip) {
+      assert.equal(expectedTip, undefined);
+      return page(source, locator, 28);
+    },
+  })();
+  assert.equal(stats.sources[0].ok, true);
+  assert.deepEqual([stats.received, stats.accepted, stats.duplicate], [12, 0, 12]);
 });

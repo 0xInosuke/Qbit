@@ -61,3 +61,30 @@ both wallets and required identical results. Both snapshots rejected the
 Bitcoin regtest address and a prefix edit. The ledger passed
 `verifychain 4 0`. This covers QBIT address attribution across a restart.
 Bitcoin P2MR spending and recovery after a torn wallet write remain open.
+
+## Follow a payment across a reorganization
+
+Use the same offline build with a second isolated regtest daemon.
+
+```sh
+node core/check-address-restart.mjs bin/qbitd-lab "$EXPECTED_SHA256" --reorg
+```
+
+The nodes share blocks through 101. The wallet confirms the payment at
+102. A second node mines an alternative 102 and 103 without it. The
+higher-work branch displaces the original block and the same transaction
+returns to the wallet node's mempool exactly once.
+
+| Stage | QBIT receipt | QBIT change | Transaction |
+| --- | --- | --- | --- |
+| Original 102 | 12 confirmed | 37.99997090 confirmed | One confirmation |
+| Alternative 103 | 12 pending | 37.99997090 pending | One mempool entry |
+| Replacement 104 and restart | 12 confirmed | 37.99997090 confirmed | One confirmation on the new branch |
+
+At 103 Core trusts the sender's own change while treating the receipt as
+pending. QBIT requires confirmation for both outputs to be spendable.
+At 104 the test checks both nodes' UTXO digests, the original transaction
+and output identities, scripts, labels, ownership and one 2,910 sat fee.
+After the wallet node restarts, both wallets are locked and the old
+confirmation is still inactive. This tests QBIT only. It does not test
+a conflicting replacement transaction or Bitcoin P2MR spending.

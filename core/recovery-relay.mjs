@@ -7,7 +7,7 @@ import { parseArgs } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { loadLink } from '../link.mjs';
 import { relayRpc } from './relay-cli.mjs';
-import { listenTransport, requestBlocks, requestTip, StaleLocatorError } from './relay-transport.mjs';
+import { listenTransport, requestBlocks, requestTip, PeerTipChangedError, StaleLocatorError } from './relay-transport.mjs';
 import { GENESIS, applyBatch, blockBatch, locatorFor, verifyLab } from './private-relay.mjs';
 
 async function activeHeight(rpc, hash) {
@@ -174,38 +174,53 @@ export function recoveryPuller({rpc,hosts,fetchPage,fetchTip,graceMs=15_000,chec
     async function locate(row, signal) {
       const locator = locatorForHost(row.host);
       // locatorFor lists ten predecessors densely before it starts skipping.
-      if (!fetchTip || sparse.length < 12 || checkpoints.get(row.host) === sparse[0]) return locator;
+      if (!fetchTip || sparse.length < 12 || checkpoints.get(row.host) === sparse[0]) return {locator};
       let hint;
       try { hint = await fetchTip(row.host, signal); }
       catch (error) {
         if (signal?.aborted) throw new StaleLocatorError();
-        return locator;
+        if (row.tipChanges) throw error;
+        return {locator};
       }
+      // After a conflict, never silently downgrade to an unguarded retry.
+      if (row.tipChanges && !hint.guarded) throw new Error('Lost private tip guard');
       row.tipBytes = (row.tipBytes ?? 0) + hint.bytes;
       const id = hint.data;
-      if (id === locator[0] || await activeHeight(rpc, id) === undefined) return locator;
+      if (id === locator[0] || await activeHeight(rpc, id) === undefined) return {locator};
       const index = locator.indexOf(id);
       if (index >= 0) locator.splice(index, 1);
       // Keep the fork cursor and every sparse fallback, including genesis.
       if (locator.length === 64) {
         const checkpoint = checkpoints.get(row.host);
         const spare = locator.findLastIndex(hash => hash !== checkpoint && !sparse.includes(hash));
-        if (spare < 0) return locator;
+        if (spare < 0) return {locator};
         locator.splice(spare, 1);
       }
       locator.splice(1, 0, id);
-      return locator;
+      return {locator, expectedTip:hint.guarded ? id : undefined};
+    }
+
+    async function pageFor(row, signal) {
+      const {locator, expectedTip} = await locate(row, signal);
+      if (signal?.aborted) throw new StaleLocatorError();
+      try {
+        const page = await fetchPage(row.host, locator, signal, expectedTip);
+        return {locator, page};
+      } catch (error) {
+        if (expectedTip && error instanceof PeerTipChangedError) {
+          row.tipChanges = (row.tipChanges ?? 0) + 1;
+        }
+        throw error;
+      }
     }
 
     async function fetch(row) {
       const controller = new AbortController();
       waiting.add(controller);
       try {
-        const locator = await locate(row, controller.signal);
-        if (controller.signal.aborted) throw new StaleLocatorError();
-        return {locator, page:await fetchPage(row.host, locator, controller.signal)};
+        return await pageFor(row, controller.signal);
       } catch (error) {
-        if (!controller.signal.aborted || !(error instanceof StaleLocatorError)) throw error;
+        if (!row.tipChanges && !(controller.signal.aborted && error instanceof StaleLocatorError)) throw error;
       } finally {
         waiting.delete(controller);
       }
@@ -214,8 +229,7 @@ export function recoveryPuller({rpc,hosts,fetchPage,fetchTip,graceMs=15_000,chec
       // alternate's tip. A busy chain cannot keep restarting this request.
       await drainImports();
       row.refreshed = true;
-      const latest = await locate(row);
-      return {locator:latest, page:await fetchPage(row.host, latest)};
+      return pageFor(row);
     }
 
     async function read(host) {
@@ -282,7 +296,7 @@ export async function startRecoveryRelay({rpc,link,port=4719,checkpointDir}) {
   const run = recoveryPuller({
     rpc, hosts:link.remotes, checkpointDir, checkpointScope:JSON.stringify([link.host, port]),
     fetchTip:(host, signal) => requestTip(link, host, port, signal),
-    fetchPage:(host, locator, signal) => requestBlocks(link, host, port, locator, signal),
+    fetchPage:(host, locator, signal, expectedTip) => requestBlocks(link, host, port, locator, signal, expectedTip),
   });
   const stop = await listenTransport({link, port, serve:locator=>blockBatch(rpc,locator),
     serveTip:async () => (await rpc('getblockchaininfo')).bestblockhash});
