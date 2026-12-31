@@ -300,7 +300,7 @@ submissions and resulting tips, including two polls after reconnection.
 Each peer now uses the recent locator until its first validated reply.
 Other peers return to sparse requests independently. The relay caches one
 recent list for the active tip and rebuilds it when the tip changes.
-The 64-hash limit, on-disk format and block validation stay unchanged.
+That revision kept the 64-hash limit, on-disk format and block validation unchanged.
 
 | Three guests, A at 41 | C received by poll | Repeats | JSON bytes on B's return |
 | --- | --- | ---: | ---: |
@@ -321,10 +321,50 @@ C received 8, 0 and 0 blocks, with no repeats. All four ledgers matched
 at 41. This run used a separate lab overlay with the same relay code.
 The commands above reproduce the three-guest cases.
 
-These short, single-host VM tests cut power after Core flushed its ledger.
-The pending peer set is in memory. A second receiver restart before B
-returns, a common block outside the locator range and physical power loss
-remain outside this result. See the [development priorities](ROADMAP.md).
+In those single-restart trials the pending peer set lived only in memory.
+The following test checks what happens when the receiver also loses that
+memory before the peer returns.
+
+### Restart twice before a peer returns
+
+Run each command with an unused report path and the same isolated setup.
+
+```sh
+python3 -B lab/checkpoint_cut.py "$VM_TOOLS" "$QBIT_OFFLINE" twice.json --moving --late --twice
+python3 -B lab/checkpoint_cut.py "$VM_TOOLS" "$QBIT_OFFLINE" twice-growth.json --moving --late --twice --advance
+```
+
+The first cut interrupts checkpoint replacement at 33. After reboot,
+C verifies its ledger and the last complete file at 24 while offline.
+B has advanced from 16 to 28 but misses the first poll. C saves the
+new checkpoint and flushes Core before a second VM kill. The next boot
+checks the file digest and UTXO digest offline. B then reconnects.
+
+With [the relay from PR #41](https://github.com/blockchainjd/Qbit/pull/41),
+the checkpoint tip matched Core on that boot, so C used B's old hint
+at 16 and downloaded 17–28 again. The final ledger still matched.
+The current checkpoint can also record a short list of pending peer names.
+Core must confirm each saved hash on the active chain. Only unresolved
+peers with valid hints resume the recent search at a matching tip.
+A successful reply clears the name. Files without pending names retain
+the previous layout. The 64-hash limit and wire protocol are unchanged.
+
+| Three guests | C received by poll | Repeated blocks | JSON bytes on B's return |
+| --- | --- | ---: | ---: |
+| PR #41 relay, A at 41 | 8, 12, 0 | 12 | 6,837 |
+| Updated relay, A at 33 | 0, 0, 0 | 0 | 850 |
+| Updated relay, A at 41 | 8, 0, 0 | 0 | 850 |
+
+The updated runs lasted 199.34 s at 33 and 192.97 s at 41. In the
+advancing run C submitted only 34–41, in order. Both replies from B
+were empty and anchored at 28. Each run ended with matching height, tip,
+chainwork, UTXO digest and empty mempools. All guests passed
+`verifychain 4 0`. Counts cover recovery after the first cut and exclude
+the deliberate setup overlap. Bytes measure response bodies only.
+
+These short tests use the confirmed-block relay on one host. Physical
+power loss, a cut during Core's own flush and a common block outside the
+locator range remain untested here. See the [development priorities](ROADMAP.md).
 
 ## Retrieve the remaining blocks from a slow peer
 

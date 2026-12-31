@@ -1,0 +1,43 @@
+# QBIT and draft Bitcoin P2MR addresses
+
+QBIT regtest commits to the SHA-256 digest of a raw ML-DSA-65 public key.
+The [BIP 360 draft at c050b5a](https://github.com/bitcoin/bips/blob/c050b5afcd11571f65e0d3b7cf6a6e5b735c6d79/bip-0360.mediawiki)
+uses a script tree root. Both can produce exactly the same `OP_2 PUSH32`
+script. A raw script alone establishes neither network, ownership nor
+quantum protection. Changing a prefix and recomputing the checksum cannot
+translate the spending conditions.
+
+Run the offline comparison on Node 24.
+
+```sh
+node --test --test-isolation=none --test-reporter=spec test/witness-v2.test.mjs
+```
+
+The paired vectors come from Bitcoin Core 32.1's `encode_segwit_address`
+with prefixes `qbcrt` and `bcrt`, version 2 and program bytes 0 through 31.
+[The preflight helper](witness-v2.mjs) accepts only lowercase 32-byte
+v2 Bech32m addresses on an explicitly selected regtest network. Supply
+the network and spending policy from trusted configuration, independently
+of the destination. Missing or conflicting labels yield an unknown policy.
+A QBIT payment additionally requires a matching public key for every input.
+
+The public tests exercise the wallet CLI argument parser and the native explorer
+with synthetic RPC responses. They count calls to the offline signer and
+a broadcast spy. Only the matching QBIT case signs using an ephemeral key.
+No transaction is sent. This comparison does not activate P2MR, implement
+Bitcoin spending rules or change the daemon, wallet or relay policy.
+
+A separate isolated check used the Bitcoin Core 32.1 functional test
+encoder with 256 distinct programs and both prefixes. The decoder matched
+all 512 encodings, rejected all 512 wrong-network attempts and refused 108
+encodings outside this narrow profile. Other witness versions and lengths
+can be valid in other contexts.
+
+A QBIT regtest daemon round-tripped the fixed program and a fresh key
+commitment. Both the daemon and the locked wallet CLI rejected the
+Bitcoin address and a simple prefix rewrite. The native explorer indexed
+one immature reward. On replay, removing the address from the RPC output
+left it unattributed and inserting a Bitcoin address prevented refresh.
+The live check used QBIT only. Bitcoin compatibility here is limited to
+address encoding and script bytes. These results do not test spending
+a P2MR output or establish wallet interoperability.

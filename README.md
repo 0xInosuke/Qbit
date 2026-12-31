@@ -13,7 +13,7 @@ Never point a test at a production wallet, a Bitcoin data directory or a public 
 
 ## Current status
 
-The public source is **v0.12-dev.47**. The native node adds an experimental
+The public source is **v0.12-dev.48**. The native node adds an experimental
 witness-v2 spending path to Bitcoin Core 32.1. See the [Bitcoin behavior
 comparison](core/BITCOIN-PARITY.md) and the [public ML-DSA-65 verification
 cases](test-support/ml-dsa-65/README.md).
@@ -33,15 +33,17 @@ cases](test-support/ml-dsa-65/README.md).
   C recovered at height 33. When [B advanced from 16 to 28 during the outage](core/STABILITY.md#a-lagging-peer-advances-while-the-receiver-is-off),
   C downloaded zero old blocks, down from 12. With A at 41, C fetched
   only blocks 34–41. When [B returned one poll late](core/STABILITY.md#a-moving-peer-misses-the-first-recovery-poll),
-  repeat downloads fell from 12 to zero and all three ledgers matched.
+  repeat downloads fell from 12 to zero. With [two restarts before B
+  returned](core/STABILITY.md#restart-twice-before-a-peer-returns), C again
+  downloaded zero old blocks and all three ledgers matched.
 - The [native P2P build](core/P2P-BUILD.md) uses loopback sockets and pinned
   TLS links between isolated guests. Payment and recovery trials used
   processes or virtual machines on one physical host.
 - The [native explorer](native/README.md) and [wallet viewer](wallet/README.md)
   use local RPC. The JavaScript demo has its own ledger and addresses.
 
-The [P0 priorities](core/ROADMAP.md) cover relay recovery and planned
-compatibility checks for draft Bitcoin P2MR addresses. Independent review
+The [P0 priorities](core/ROADMAP.md) cover relay recovery and [address
+checks for draft Bitcoin P2MR](core/P2MR.md). Independent review
 and testing across physical hosts remain open. No public launch or coin
 allocation has been decided. See [version history and test
 results](PROGRESS.md) and the [progress thread](https://github.com/blockchainjd/Qbit/issues/1).
@@ -58,7 +60,7 @@ require no npm installation, native binaries or private records.
 node --test --test-isolation=none --test-reporter=spec $(cat PUBLIC-TESTS.txt)
 ```
 
-The [public list](PUBLIC-TESTS.txt) passed 550 tests for dev.47. Unfiltered
+The [public list](PUBLIC-TESTS.txt) passed 556 tests for dev.48. Unfiltered
 test discovery also selects replays that need the private run archive.
 
 ### Check three local JavaScript peers
