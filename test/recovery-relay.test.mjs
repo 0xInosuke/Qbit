@@ -514,6 +514,47 @@ for (const tip of [33, 41, 512]) {
   });
 }
 
+for (const outages of [1, 3]) {
+  test(`a moving peer returns after ${outages} missed recovery poll(s) without replaying its suffix`, async t => {
+    const checkpointDir = mkdtempSync(join(tmpdir(), 'qbit-return-'));
+    t.after(() => rmSync(checkpointDir, { recursive: true, force: true }));
+    const source = branch(49);
+    const heights = new Map([[A, 24], [B, 16], [C, 8]]);
+    const requests = new Map();
+    const open = target => recoveryPuller({
+      rpc: target.rpc, hosts: [...heights.keys()], checkpointDir,
+      fetchPage(host, locator) {
+        requests.set(host, locator);
+        if (!heights.get(host)) throw new Error('offline');
+        return page(source, locator, heights.get(host));
+      },
+    });
+    assert.equal((await open(receiver())()).accepted, 24);
+    const target = receiver(branch(33));
+    const poll = open(target);
+    heights.set(B, 0);
+    for (let i = 0; i < outages; ++i) {
+      heights.set(A, i < 2 ? 41 : 49);
+      const stats = await poll();
+      assert.deepEqual(stats.sources.map(s => s.ok), [true, false, true]);
+      assert.equal(stats.duplicate, 0);
+      assert.equal(stats.received, stats.accepted);
+    }
+    heights.set(B, 28);
+    const back = await poll();
+    assert.ok(back.sources.every(s => s.ok));
+    assert.deepEqual([back.received, back.duplicate, back.staged], [0, 0, 0]);
+    assert.deepEqual(target.submitted, source.ids.slice(34, heights.get(A) + 1));
+    const sparse = await locatorFor(target.rpc);
+    assert.deepEqual(requests.get(A), sparse);
+    assert.deepEqual(requests.get(C), [sparse[0], source.ids[8], ...sparse.slice(1)]);
+    assert.deepEqual(requests.get(B).slice(0, heights.get(A) - 27),
+      source.ids.slice(28, heights.get(A) + 1).reverse());
+    assert.equal((await poll()).received, 0);
+    assert.deepEqual(requests.get(B), [sparse[0], source.ids[28], ...sparse.slice(1)]);
+  });
+}
+
 test('an inactive or mismatched saved tip invalidates even individually active hints', async t => {
   const { poll, file, ids } = await checkpointLab(t);
   const saved = JSON.parse(readFileSync(file, 'utf8'));

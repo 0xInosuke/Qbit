@@ -51,7 +51,8 @@ def recovery_locator(initial, rounds):
     return [*reversed(chain[8:]), *reversed(chain[:2 if len(chain) == 42 else 1])]
 
 
-def verify(events, advance, moving=False):
+def verify(events, advance, moving=False, late=False):
+    require(not late or moving, 'a late return requires a moving source')
     stream = iter(events)
     boots = {}
     seen = set()
@@ -100,22 +101,34 @@ def verify(events, advance, moving=False):
                 peer['duplicate'] == peer['staged'] == 0 and peer['replies'] == [],
                 'B did not independently fetch blocks 17 through 28 during the outage')
     live = take('A', 'advance', 41) if advance else extended
-    restored = recovery_locator(initial, [first, second, prior, extended] + ([live] if advance else []))
+    dense = recovery_locator(initial, [first, second, prior, extended] + ([live] if advance else []))
+    restored = dict(prefix=dense, middle=dense)
     same(extended, take('C', 'ready', 33))
     disk = take('C', 'inspect', 33)
     same(extended, disk)
     require(disk['verified'] is True and disk['offline'] is True and disk['checkpoint'] == files
             and disk['utxoHash'] == marker['utxoHash'], 'file or ledger changed on disk')
     height = live['height']
+    if late:
+        down = take('B', 'disconnect', 28)
+        same(peer, down)
+        require(down['offline'] is True and down['replies'] == [], 'B did not go offline')
     resumed = take('C', 'resume', height)
     if advance:
         require(resumed['sync'] == growth_stats(resumed, initial, first, peer, extended, live, 8,
-                                                restored=restored),
+                                                restored=restored, disconnected=late),
                 'expected only blocks 34 through 41')
     else:
-        check_idle(resumed, initial, first, peer, live, restored=restored)
+        check_idle(resumed, initial, first, peer, live, restored=restored, disconnected=late)
+    if late:
+        up = take('B', 'reconnect', 28)
+        same(peer, up)
+        require(up['offline'] is False and up['replies'] == [], 'B stayed down or served during the outage')
     recovered = take('C', 'recovered', height)
-    check_idle(recovered, initial, first, peer, live)
+    check_idle(recovered, initial, first, peer, live, restored=dict(middle=dense) if late else None)
+    if late:
+        steady = take('C', 'steady', height)
+        check_idle(steady, initial, first, peer, live)
     catchup = take('B', 'seed', height)
     same(live, catchup)
     require(catchup['anchor'] == peer['tip'] and
@@ -123,8 +136,9 @@ def verify(events, advance, moving=False):
             catchup['duplicate'] == catchup['staged'] == 0, 'wrong independent catch-up')
     suffix = catchup['bytes'] - extended['bytes'] + empty_bytes(initial, prior) - 1
     if moving:
+        served = (recovered, steady) if late else (resumed, recovered)
         replies = [dict(locator=attempt['locator'], anchor=peer['tip'], blocks=0)
-                   for poll in (resumed, recovered) for attempt in poll['attempts']
+                   for poll in served for attempt in poll['attempts']
                    if attempt['source'] == 'middle']
         require(catchup['replies'] == replies, 'B did not serve two matching empty pages')
         # Join the 17–28 and 29–tip pages before subtracting A's later blocks.
@@ -172,14 +186,20 @@ def run(args):
         offline = c.act('inspect')
         same(extended, offline)
         require(offline['offline'] and offline['verified'], 'offline audit failed')
+        if args.late:
+            b.act('disconnect')
         same(live, c.act('resume'))
+        if args.late:
+            b.act('reconnect')
         same(live, c.act('recovered'))
+        if args.late:
+            same(live, c.act('steady'))
         same(live, b.act('seed'))
         for vm in (a, b, c):
             vm.act('audit')
         for vm in (c, b, a):
             same(live, vm.act('halt'))
-        verify(lab.events, args.advance, args.moving)
+        verify(lab.events, args.advance, args.moving, args.late)
 
 
 if __name__ == '__main__':
@@ -189,5 +209,9 @@ if __name__ == '__main__':
     parser.add_argument('report', type=Path)
     parser.add_argument('--advance', action='store_true', help='mine eight blocks while C is off')
     parser.add_argument('--moving', action='store_true', help='let B fetch blocks 17 through 28 while C is off')
-    run(parser.parse_args())
+    parser.add_argument('--late', action='store_true', help='disconnect moving B for the first post-boot poll')
+    args = parser.parse_args()
+    if args.late and not args.moving:
+        parser.error('--late requires --moving')
+    run(args)
     print('PASS', parser.prog)

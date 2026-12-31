@@ -257,10 +257,8 @@ On the first poll after restoring an **older, verified** checkpoint,
 C offers consecutive recent active hashes in descending height order.
 It rebuilds this list after imports, retains the sparse fallback through
 genesis and reserves room for a distant peer hint. Requests still have
-at most 64 hashes. Later polls use the ordinary locator and updated
-peer hints. This adds local lookups and request bytes on recovery.
-A peer outside the covered range or unavailable on that first poll
-can still cause repeats.
+at most 64 hashes. In the original trial all peers answered that poll.
+The next section covers a peer that stays offline longer.
 
 | First poll after reboot | Received | Repeated | Submitted | JSON body bytes |
 | --- | ---: | ---: | ---: | ---: |
@@ -276,6 +274,57 @@ replies to C and then fetched just its remaining 5 or 13 blocks.
 All three guests passed `verifychain 4 0` with matching tip, chainwork,
 empty mempools and UTXO digest. These were short, single-host VM trials.
 Counts exclude the initial retry overlap at 24 and transport overhead.
+
+### A moving peer misses the first recovery poll
+
+Use fresh report paths. The first command keeps A at 33. The second
+advances A to 41 while C is down. Both require the pinned offline build
+and the [isolated VM tools](../lab/README-base.md).
+
+```sh
+python3 -B lab/checkpoint_cut.py "$VM_TOOLS" "$QBIT_OFFLINE" late.json --moving --late
+python3 -B lab/checkpoint_cut.py "$VM_TOOLS" "$QBIT_OFFLINE" late-growth.json --moving --advance --late
+```
+
+After the cut, B downloads 17–28. C boots with its interface down and
+checks the ledger at 33, the complete checkpoint at 24 and the uncommitted
+fragment. B drops its interface before C polls and reconnects only when
+that poll finishes. On the second poll B's last saved hash is still at 16.
+
+The [previous relay](https://github.com/blockchainjd/Qbit/pull/38)
+went back to sparse requests for everyone after one round. With A at 41
+it fetched 17–28 again from B. The final ledgers still matched. To catch
+that failure the trial checks both B's replies and C's downloads, block
+submissions and resulting tips, including two polls after reconnection.
+
+Each peer now uses the recent locator until its first validated reply.
+Other peers return to sparse requests independently. The relay caches one
+recent list for the active tip and rebuilds it when the tip changes.
+The 64-hash limit, on-disk format and block validation stay unchanged.
+
+| Three guests, A at 41 | C received by poll | Repeats | JSON bytes on B's return |
+| --- | --- | ---: | ---: |
+| Previous relay | 8, 12, 0 | 12 | 6,837 |
+| Updated relay | 8, 0, 0 | 0 | 850 |
+
+With A at 33, C received no blocks on any of the three polls. With A at
+41, C submitted exactly 34–41 in order. B served two empty pages anchored
+at 28 and fetched 29–41 for itself. All three guests agreed on height,
+tip, work, UTXO digest and empty mempools and passed `verifychain 4 0`.
+Bytes cover all response bodies on the second poll. Counts start after
+C reboots and exclude the deliberate overlap during setup at height 24.
+
+The fixed and advancing three-guest runs took 211.73 s and 176.69 s.
+A supplemental run (204.18 s) replaced the fixed snapshot with a fourth
+guest D. While C was off, B advanced from 16 to 28 and D from 8 to 24.
+C received 8, 0 and 0 blocks, with no repeats. All four ledgers matched
+at 41. This run used a separate lab overlay with the same relay code.
+The commands above reproduce the three-guest cases.
+
+These short, single-host VM tests cut power after Core flushed its ledger.
+The pending peer set is in memory. A second receiver restart before B
+returns, a common block outside the locator range and physical power loss
+remain outside this result. See the [development priorities](ROADMAP.md).
 
 ## Retrieve the remaining blocks from a slow peer
 

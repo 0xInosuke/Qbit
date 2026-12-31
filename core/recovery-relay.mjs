@@ -89,11 +89,10 @@ function checkpointFile(directory, scope, hosts) {
   };
 }
 
-// A lagging peer can advance while we are down. On the first poll after
+// A lagging peer can advance while we are down. Until it replies after
 // restoring an older snapshot, offer recent active hashes newest first.
 // Keep the sparse fallback and reserve one of the 64 slots for a distant hint.
 async function recoveryLocator(rpc, sparse, floor) {
-  if (!Number.isFinite(floor)) return { base: sparse, insertAt: 1 };
   const { height } = await rpc('getblockheader', sparse[0]);
   const recent = new Set([sparse[0]]);
   const all = new Set(sparse);
@@ -113,16 +112,28 @@ export function recoveryPuller({rpc,hosts,fetchPage,graceMs=15_000,checkpointDir
     throw new Error('Invalid recovery configuration');
   }
   const file = checkpointDir === undefined ? null : checkpointFile(checkpointDir, checkpointScope, hosts);
-  let checkpoints;
+  let checkpoints, recovery;
   let inFlight, preferred = hosts[0];
   async function round() {
     let queue = Promise.resolve();
     const rows = new Map();
     const waiting = new Set();
-    const sparse = await locatorFor(rpc);
-    const saved = !checkpoints && file ? await file.restore(rpc, sparse[0]) : undefined;
-    let { base, insertAt } = await recoveryLocator(rpc, sparse, saved?.floor);
-    checkpoints ??= saved?.peers ?? new Map();
+    let sparse = await locatorFor(rpc);
+    if (!checkpoints) {
+      const saved = await file?.restore(rpc, sparse[0]);
+      checkpoints = saved?.peers ?? new Map();
+      if (Number.isFinite(saved?.floor)) {
+        recovery = { pending: new Set(hosts), floor: saved.floor };
+      }
+    }
+    // Cache one bounded locator while a peer is offline. A new active
+    // tip invalidates it even if no block was imported by this puller.
+    async function updateRecovery(current) {
+      if (recovery && recovery.locator?.base[0] !== current[0]) {
+        recovery.locator = await recoveryLocator(rpc, current, recovery.floor);
+      }
+    }
+    await updateRecovery(sparse);
 
     // A second import can join while the first refreshes the locator.
     async function drainImports() {
@@ -135,6 +146,8 @@ export function recoveryPuller({rpc,hosts,fetchPage,graceMs=15_000,checkpointDir
 
     function locatorForHost(host) {
       const checkpoint = checkpoints.get(host);
+      const { base, insertAt } = recovery?.pending.has(host)
+        ? recovery.locator : { base: sparse, insertAt: 1 };
       // Always offer our current tip before an older checkpoint. Keep the
       // latter for paging over a fork before it has accumulated more work.
       const locator = base.slice();
@@ -175,9 +188,11 @@ export function recoveryPuller({rpc,hosts,fetchPage,graceMs=15_000,checkpointDir
           try { result = await applyBatch(rpc,locator,data,row); }
           finally {
             if (row.accepted) {
-              const previous = base[0];
-              ({ base, insertAt } = await recoveryLocator(rpc, await locatorFor(rpc), saved?.floor));
-              if (base[0] !== previous) {
+              const previous = sparse[0];
+              const current = await locatorFor(rpc);
+              await updateRecovery(current);
+              sparse = current;
+              if (sparse[0] !== previous) {
                 for (const controller of waiting) controller.abort();
               }
             }
@@ -185,6 +200,7 @@ export function recoveryPuller({rpc,hosts,fetchPage,graceMs=15_000,checkpointDir
           const next = result.cursor ?? data.tip;
           if (next !== GENESIS) checkpoints.set(host,next);
           else checkpoints.delete(host);
+          if (recovery?.pending.delete(host) && !recovery.pending.size) recovery = undefined;
           row.ok = true;
         });
         queue = work.catch(()=>{});
@@ -207,7 +223,7 @@ export function recoveryPuller({rpc,hosts,fetchPage,graceMs=15_000,checkpointDir
       } finally { clearTimeout(timer); }
     }
     await Promise.all(pending);
-    file?.save(base[0], checkpoints);
+    file?.save(sparse[0], checkpoints);
     const sources = hosts.map(host=>rows.get(host));
     const healthy = order.filter(h=>rows.get(h).ok);
     preferred = healthy.find(h=>rows.get(h).accepted > 0) ?? healthy[0] ?? hosts[0];
