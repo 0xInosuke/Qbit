@@ -40,7 +40,18 @@ def expected_files(initial, first, second, prior, extended):
                 partialDigest=sha256(partial).hexdigest(), partialBytes=len(partial), fullBytes=len(full))
 
 
-def verify(events, advance):
+def recovery_locator(initial, rounds):
+    # Reconstruct the expected request from A's mining results, independently
+    # of C's RPC responses. Below 8 the ordinary locator keeps 1 at tip 41.
+    chain = [initial['tip']]
+    for row in rounds:
+        chain.extend(row['mined'])
+        require(len(chain) == row['height'] + 1 and chain[-1] == row['tip'], 'wrong mining sequence')
+    require(len(chain) == len(set(chain)), 'reused mined block')
+    return [*reversed(chain[8:]), *reversed(chain[:2 if len(chain) == 42 else 1])]
+
+
+def verify(events, advance, moving=False):
     stream = iter(events)
     boots = {}
     seen = set()
@@ -81,7 +92,15 @@ def verify(events, advance):
     cut = take('C', 'power-cut', 33)
     same(extended, cut)
     require(cut['signal'] == 'SIGKILL', 'missing VM power loss')
+    peer = second
+    if moving:
+        peer = take('B', 'catchup', 28)
+        require(peer['anchor'] == second['tip'] and peer['tip'] == extended['mined'][28 - 25] and
+                peer['received'] == peer['accepted'] == 12 and peer['bytes'] > 0 and
+                peer['duplicate'] == peer['staged'] == 0 and peer['replies'] == [],
+                'B did not independently fetch blocks 17 through 28 during the outage')
     live = take('A', 'advance', 41) if advance else extended
+    restored = recovery_locator(initial, [first, second, prior, extended] + ([live] if advance else []))
     same(extended, take('C', 'ready', 33))
     disk = take('C', 'inspect', 33)
     same(extended, disk)
@@ -90,17 +109,26 @@ def verify(events, advance):
     height = live['height']
     resumed = take('C', 'resume', height)
     if advance:
-        require(resumed['sync'] == growth_stats(resumed, initial, first, second, extended, live, 8),
+        require(resumed['sync'] == growth_stats(resumed, initial, first, peer, extended, live, 8,
+                                                restored=restored),
                 'expected only blocks 34 through 41')
     else:
-        check_idle(resumed, initial, first, second, live)
-    check_idle(take('C', 'recovered', height), initial, first, second, live)
+        check_idle(resumed, initial, first, peer, live, restored=restored)
+    recovered = take('C', 'recovered', height)
+    check_idle(recovered, initial, first, peer, live)
     catchup = take('B', 'seed', height)
     same(live, catchup)
-    require(catchup['anchor'] == second['tip'] and
-            catchup['received'] == catchup['accepted'] == height - 16 and
+    require(catchup['anchor'] == peer['tip'] and
+            catchup['received'] == catchup['accepted'] == height - peer['height'] and
             catchup['duplicate'] == catchup['staged'] == 0, 'wrong independent catch-up')
     suffix = catchup['bytes'] - extended['bytes'] + empty_bytes(initial, prior) - 1
+    if moving:
+        replies = [dict(locator=attempt['locator'], anchor=peer['tip'], blocks=0)
+                   for poll in (resumed, recovered) for attempt in poll['attempts']
+                   if attempt['source'] == 'middle']
+        require(catchup['replies'] == replies, 'B did not serve two matching empty pages')
+        # Join the 17–28 and 29–tip pages before subtracting A's later blocks.
+        suffix += peer['bytes'] - empty_bytes(initial, peer) + 1
     if advance:
         suffix += empty_bytes(initial, extended) - live['bytes'] - 1
     check_transfer(result, initial, first, second, (prefix['bytes'], middle['bytes'], suffix), released)
@@ -136,6 +164,8 @@ def run(args):
         check_idle(c.act('idle'), initial, first, second, prior)
         extended = a.act('extend')
         power_cut(lab, c)
+        if args.moving:
+            b.act('catchup')
         live = a.act('advance') if args.advance else extended
         c = lab.boot('C')
         same(extended, lab.ready(c, restored=True))
@@ -149,7 +179,7 @@ def run(args):
             vm.act('audit')
         for vm in (c, b, a):
             same(live, vm.act('halt'))
-        verify(lab.events, args.advance)
+        verify(lab.events, args.advance, args.moving)
 
 
 if __name__ == '__main__':
@@ -158,5 +188,6 @@ if __name__ == '__main__':
     parser.add_argument('binary', type=Path)
     parser.add_argument('report', type=Path)
     parser.add_argument('--advance', action='store_true', help='mine eight blocks while C is off')
+    parser.add_argument('--moving', action='store_true', help='let B fetch blocks 17 through 28 while C is off')
     run(parser.parse_args())
     print('PASS', parser.prog)
