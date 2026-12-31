@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import https from 'node:https';
 import { createMesh } from '../lab/create-mesh.mjs';
 import { loadLink } from '../link.mjs';
-import { listenTransport, MAX_REPLY, requestBlocks, StaleLocatorError } from '../core/relay-transport.mjs';
+import { listenTransport, MAX_REPLY, requestBlocks, requestTip, StaleLocatorError } from '../core/relay-transport.mjs';
 
 const a = '10.83.0.1', b = '10.83.0.2', c = '10.83.0.3', port = 4781;
 const authority = b + ':' + port;
@@ -21,7 +21,7 @@ const invalid = [[], [hash, hash], [...longest, hash], [hash.toUpperCase()], ['a
   [hash + '\n'], [hash + '&secret=x'], [hash + '#'], [hash + ','], ['g'.repeat(64)]];
 
 // Simulate the HTTP interface *after* link.mjs has authenticated the socket.
-async function listener(t, serve) {
+async function listener(t, serve, serveTip) {
   const server = new EventEmitter();
   server.listen = options => {
     assert.deepEqual(options, {host:b, port, exclusive:true});
@@ -31,7 +31,7 @@ async function listener(t, serve) {
   server.closeAllConnections = t.mock.fn();
   let handler;
   const link = {host:b, createServer(fn) { handler = fn; return server; }};
-  const close = await listenTransport({link, port, serve});
+  const close = await listenTransport({link, port, serve, serveTip});
   t.after(async () => {
     await close();
     assert.equal(server.closeAllConnections.mock.callCount(), 1);
@@ -290,4 +290,41 @@ test('native relay closes unfinished TLS handshakes and aborts stalled response 
   t.mock.timers.tick(60000);
   await assert.rejects(pending, /timed out/);
   assert.equal(stream.destroyed, true);
+});
+
+test('the optional private tip route serves exactly one hash under the block request restrictions', async t => {
+  const url = '/qbit/v1/tip';
+  const blocks = t.mock.fn();
+  const tip = t.mock.fn(() => hash);
+  const legacy = await listener(t, blocks);
+  const query = await listener(t, blocks, tip);
+  assert.equal((await legacy({url})).status, 400);
+  for (const change of [{method:'POST'}, {url:url + '?'}, {headers:{host:authority, upgrade:'x'}},
+    {headers:{host:authority, 'content-length':'1'}}, {headers:{host:a + ':' + port}}]) {
+    assert.equal((await query({url, ...change})).status, 400);
+  }
+  assert.equal(tip.mock.callCount(), 0);
+  const result = await query({url});
+  assert.equal(result.status, 200);
+  assert.equal(result.body, JSON.stringify(hash));
+  tip.mock.mockImplementationOnce(() => ({hash}));
+  assert.equal((await query({url})).status, 503);
+  assert.equal(blocks.mock.callCount(), 0);
+});
+
+test('a private tip read is pinned, bounded to 66 bytes and cancellable', async t => {
+  const get = t.mock.fn();
+  const link = {host:a, forPeer:host => { assert.equal(host, b); return {get}; }};
+  await assert.rejects(requestTip(link, '1.1.1.1', port), /Invalid/);
+  await assert.rejects(requestTip(link, b, port, AbortSignal.abort()), StaleLocatorError);
+  assert.equal(get.mock.callCount(), 0);
+  for (const value of [hash, hash + '0', hash.toUpperCase(), [], null]) {
+    get.mock.mockImplementationOnce((options, reply) => {
+      assert.equal(options.path, '/qbit/v1/tip');
+      reply(response([Buffer.from(JSON.stringify(value))]));
+      return new EventEmitter();
+    });
+    if (value === hash) assert.deepEqual(await requestTip(link, b, port), {data:hash, bytes:66});
+    else await assert.rejects(requestTip(link, b, port), /failed|Invalid/);
+  }
 });

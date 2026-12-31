@@ -10,7 +10,7 @@ translate the spending conditions.
 Run the offline comparison on Node 24.
 
 ```sh
-node --test --test-isolation=none --test-reporter=spec test/witness-v2.test.mjs
+node --test --test-isolation=none --test-reporter=spec test/witness-v2.test.mjs test/address-restart.test.mjs
 ```
 
 The paired vectors come from Bitcoin Core 32.1's `encode_segwit_address`
@@ -41,3 +41,23 @@ left it unattributed and inserting a Bitcoin address prevented refresh.
 The live check used QBIT only. Bitcoin compatibility here is limited to
 address encoding and script bytes. These results do not test spending
 a P2MR output or establish wallet interoperability.
+
+## Check receive and change after a restart
+
+Use the reviewed offline QBIT lab build. Set `EXPECTED_SHA256` from the
+trusted build record before running the command. This check creates and
+removes a temporary regtest directory with two encrypted wallets.
+
+```sh
+node core/check-address-restart.mjs bin/qbitd-lab "$EXPECTED_SHA256"
+```
+
+A confirmed 50 QBIT test reward funded a 12 QBIT payment, 37.99997090
+QBIT in change and a 2,910 sat fee. At height 102 the test matched each
+UTXO to its transaction output and checked the address, script, witness
+program, labels, ownership, change flag and balance in both locked wallets.
+After a clean daemon shutdown it reopened the same data directory, loaded
+both wallets and required identical results. Both snapshots rejected the
+Bitcoin regtest address and a prefix edit. The ledger passed
+`verifychain 4 0`. This covers QBIT address attribution across a restart.
+Bitcoin P2MR spending and recovery after a torn wallet write remain open.
