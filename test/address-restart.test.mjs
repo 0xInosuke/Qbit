@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { checkAttribution } from '../core/check-address-restart.mjs';
+import { checkAccounting, checkAttribution } from '../core/check-address-restart.mjs';
 
 // Two possible wallet roles for the same witness-v2 fixture. No daemon or keys.
 const address = 'qbcrt1zqqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0ssn39dp';
@@ -25,6 +25,32 @@ for (const change of [false, true]) {
       const foreign = { scriptPubKey: { address: invalid, hex } };
       assert.throws(() => checkAttribution(foreign, { ...owner, address: invalid },
         { ...other, address: invalid }, change), /network|checksum/);
+    }
+  });
+}
+
+for (const isChange of [false, true]) {
+  test(`detached and reconfirmed ${isChange ? 'change' : 'receipt'} counts once against the active block`, () => {
+    const amount = isChange ? 37.99997090 : 12;
+    const fee = 0.00002910;
+    const entry = isChange
+      ? { amount: -12, fee: -fee, details: [{ category: 'send', amount: -12 }] }
+      : { amount: 12, details: [{ category: 'receive', amount: 12 }] };
+    for (const tip of [undefined, 'replacement']) {
+      const balance = { wallet_locked: true, spendable: tip ? amount : 0, unconfirmed: tip ? 0 : amount };
+      const mine = tip || isChange ? { trusted: amount, untrusted_pending: 0 }
+        : { trusted: 0, untrusted_pending: amount };
+      const tx = { ...entry, confirmations: tip ? 1 : 0, blockhash: tip };
+      const check = (b, m, t) => checkAccounting({ ...balance, ...b }, { ...mine, ...m },
+        { ...tx, ...t }, { amount, fee, tip, isChange });
+      check();
+      assert.throws(() => check(tip ? { unconfirmed: amount } : { spendable: amount }));
+      assert.throws(() => check({ wallet_locked: false }));
+      assert.throws(() => check({}, { trusted: amount, untrusted_pending: amount }));
+      for (const bad of [{ blockhash: 'disconnected' }, { fee: -2 * fee },
+        { confirmations: tip ? 0 : 1 }, { details: [...entry.details, ...entry.details] }]) {
+        assert.throws(() => check({}, {}, bad));
+      }
     }
   });
 }

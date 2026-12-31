@@ -32,7 +32,24 @@ export function checkAttribution(output, owner, other, change) {
   assert.deepEqual(owner.labels, change ? [] : ['receiver']);
 }
 
-async function snapshot(rpc, { txid, change, tip, source, target }) {
+// QBIT requires confirmation even when Core trusts the sender's own change.
+export function checkAccounting(balance, mine, entry, { amount, fee, tip, isChange }) {
+  const confirmed = tip !== undefined;
+  const trusted = confirmed || isChange;
+  assert.equal(balance.wallet_locked, true);
+  assert.equal(balance.spendable, confirmed ? amount : 0);
+  assert.equal(balance.unconfirmed, confirmed ? 0 : amount);
+  assert.equal(mine.trusted, trusted ? amount : 0);
+  assert.equal(mine.untrusted_pending, trusted ? 0 : amount);
+  assert.equal(entry.confirmations, confirmed ? 1 : 0);
+  assert.equal(entry.blockhash, tip);
+  assert.equal(entry.amount, isChange ? -payment : payment);
+  assert.equal(entry.fee, isChange ? -fee : undefined);
+  assert.deepEqual(entry.details.map(d => [d.category, d.amount]),
+    [[isChange ? 'send' : 'receive', entry.amount]]);
+}
+
+async function snapshot(rpc, { txid, change, tip, source, target, fee }) {
   assert.equal(await rpc('getbestblockhash'), tip);
   assert.deepEqual(await rpc('getrawmempool'), []);
   const block = await rpc('getblock', tip, 2);
@@ -46,10 +63,9 @@ async function snapshot(rpc, { txid, change, tip, source, target }) {
   }
   async function inspect(wallet, other, isChange, amount) {
     const balance = await wallet('getqbitbalance');
-    assert.equal(balance.wallet_locked, true);
     assert.equal((await wallet('getwalletinfo')).unlocked_until, 0);
-    assert.equal(balance.spendable, amount);
-    assert.equal((await wallet('getbalances')).mine.trusted, amount);
+    checkAccounting(balance, (await wallet('getbalances')).mine, await wallet('gettransaction', txid),
+      { amount, fee, tip, isChange });
     const coins = await wallet('listunspent');
     assert.equal(coins.length, 1);
     const [coin] = coins;
@@ -71,7 +87,49 @@ async function snapshot(rpc, { txid, change, tip, source, target }) {
     change: await inspect(sender, receiver, true, change) };
 }
 
-async function run(binary, binarySha256) {
+async function reorganize(rpc, peer, expected, before, miner) {
+  const { tip, txid, fee } = expected;
+  // A separately mined branch wins on work alone. Neither side invalidates a block.
+  for (let h = 1; h <= 101; ++h) {
+    const hash = await rpc('getblockhash', h);
+    assert.equal(await peer('submitblock', await rpc('getblock', hash, 0)), null);
+  }
+  const [fork, head] = await peer('generatetoaddress', 2, miner);
+  assert.equal(await rpc('submitblock', await peer('getblock', fork, 0)), 'inconclusive');
+  assert.equal(await rpc('getbestblockhash'), tip);
+  assert.equal(await rpc('submitblock', await peer('getblock', head, 0)), null);
+  await rpc('syncwithvalidationinterfacequeue');
+  assert.equal(await rpc('getbestblockhash'), head);
+  assert.equal((await rpc('getblockheader', tip)).confirmations, -1);
+  assert.deepEqual(await rpc('getrawmempool'), [txid]);
+  assert.equal((await rpc('getmempoolentry', txid)).fees.base, fee);
+  for (const [name, role] of [['sender', 'change'], ['receiver', 'receive']]) {
+    const wallet = rpc.wallet(name);
+    const { coin } = before[role];
+    checkAccounting(await wallet('getqbitbalance'), (await wallet('getbalances')).mine,
+      await wallet('gettransaction', txid), { amount: coin.amount, fee, isChange: role === 'change' });
+    assert.deepEqual(await wallet('listunspent'), []);
+    const pending = await wallet('listunspent', 0);
+    assert.equal(pending.length, 1);
+    assert.equal(pending[0].confirmations, 0);
+    for (const field of ['txid', 'vout', 'amount', 'address', 'scriptPubKey'])
+      assert.equal(pending[0][field], coin[field]);
+    assert.equal(await rpc('gettxout', txid, coin.vout, false), null);
+  }
+
+  const [replacement] = await rpc('generatetoaddress', 1, miner);
+  await rpc('syncwithvalidationinterfacequeue');
+  assert.equal(await peer('submitblock', await rpc('getblock', replacement, 0)), null);
+  assert.equal(await peer('getbestblockhash'), replacement);
+  assert.equal(await peer('verifychain', 4, 0), true);
+  const digest = async call => (await call('gettxoutsetinfo', 'hash_serialized_3')).hash_serialized_3;
+  const local = await digest(rpc);
+  assert.match(local, /^[0-9a-f]{64}$/);
+  assert.equal(await digest(peer), local);
+  return replacement;
+}
+
+async function run(binary, binarySha256, reorg) {
   assert.equal(createHash('sha256').update(readFileSync(binary)).digest('hex'), binarySha256);
   assert.equal(process.env.NODE_USE_ENV_PROXY === '1' || /--use[-_]env[-_]proxy/.test(
     [process.env.NODE_OPTIONS, ...process.execArgv].join(' ')), false);
@@ -105,18 +163,33 @@ async function run(binary, binarySha256) {
     assert.equal(sats(payment) + sats(change) + sats(fee), sats(50));
     const [tip] = await rpc('generatetoaddress', 1, miner);
     await rpc('syncwithvalidationinterfacequeue');
-    const expected = { txid, change, tip, source, target };
+    const expected = { txid, change, tip, source, target, fee };
     const before = await snapshot(rpc, expected);
+    if (reorg) {
+      const peer = await start(binary, mkdtempSync(join(dir, 'fork-')));
+      try {
+        expected.tip = await reorganize(rpc, peer.rpc, expected, before, miner);
+        assert.deepEqual(await snapshot(rpc, expected), before);
+      } finally {
+        assert.equal(await peer.shutdown(), 0);
+      }
+    }
     assert.equal(await node.shutdown(), 0);
     node = null;
     node = await start(binary, dir);
     for (const name of ['sender', 'receiver']) await node.rpc('loadwallet', name);
     assert.deepEqual(await snapshot(node.rpc, expected), before);
+    if (reorg) {
+      assert.equal((await node.rpc('getblockheader', tip)).confirmations, -1);
+      assert.equal(await node.rpc('getblockcount'), 104);
+    }
     assert.equal(await node.rpc('verifychain', 4, 0), true);
     return { checkedAt: new Date().toISOString(), node: process.version, coreVersion: version,
       binarySha256, network: qbit.network, connections: 0, height: await node.rpc('getblockcount'),
       daemonRestarts: 1, lockedWallets: 2, receiveSats: sats(payment), changeSats: sats(change),
       feeSats: sats(fee), confirmedOutputsPreserved: 2, rawPolicy: 'unknown', policy: qbit.policy,
+      ...(reorg && { reorg: { forkHeight: 101, detachedHeight: 102, pendingHeight: 103,
+        replacementHeight: 104, pendingTransactions: 1, oldBlockInactive: true, matchingUtxoDigest: true } }),
       foreignAddressRejected: true, prefixRewriteRejected: true, verifyChain: true };
   } finally {
     try {
@@ -128,6 +201,7 @@ async function run(binary, binarySha256) {
 }
 
 if (import.meta.main) {
-  assert.equal(process.argv.length, 4, 'Pass the offline qbitd-lab binary and its expected SHA-256');
-  console.log(JSON.stringify(await run(resolve(process.argv[2]), process.argv[3]), null, 2));
+  const reorg = process.argv[4] === '--reorg';
+  assert.equal(process.argv.length, reorg ? 5 : 4, 'Expected an offline lab binary, SHA-256 and optional --reorg');
+  console.log(JSON.stringify(await run(resolve(process.argv[2]), process.argv[3], reorg), null, 2));
 }

@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import https from 'node:https';
 import { createMesh } from '../lab/create-mesh.mjs';
 import { loadLink } from '../link.mjs';
-import { listenTransport, MAX_REPLY, requestBlocks, requestTip, StaleLocatorError } from '../core/relay-transport.mjs';
+import { listenTransport, MAX_REPLY, requestBlocks, requestTip, PeerTipChangedError, StaleLocatorError } from '../core/relay-transport.mjs';
 
 const a = '10.83.0.1', b = '10.83.0.2', c = '10.83.0.3', port = 4781;
 const authority = b + ':' + port;
@@ -326,5 +326,66 @@ test('a private tip read is pinned, bounded to 66 bytes and cancellable', async 
     });
     if (value === hash) assert.deepEqual(await requestTip(link, b, port), {data:hash, bytes:66});
     else await assert.rejects(requestTip(link, b, port), /failed|Invalid/);
+  }
+});
+
+test('the tip guard compares the returned page snapshot and withholds a stale body', async t => {
+  const newer = 'cd'.repeat(32);
+  const locator = [newer, hash];
+  const serve = t.mock.fn(async () => ({tip:newer, blocks:['body']}));
+  const query = await listener(t, serve, () => hash);
+  const probe = await query({url:'/qbit/v1/tip'});
+  assert.equal(probe.headers['X-Qbit-Tip-Guard'], '1');
+  const url = prefix + locator.join(',') + '&tip=' + hash;
+  const conflict = await query({url});
+  assert.equal(conflict.status, 409);
+  assert.equal(conflict.body, '');
+  assert.deepEqual(serve.mock.calls[0].arguments, [locator]);
+  serve.mock.mockImplementationOnce(() => ({tip:hash, blocks:[]}));
+  assert.equal((await query({url})).status, 200);
+  const legacy = await query({url:prefix + locator.join(',')});
+  assert.deepEqual(JSON.parse(legacy.body).blocks, ['body']);
+});
+
+test('tip conditions cannot extend a locator, change its anchor or target the original service', async t => {
+  const source = t.mock.fn(() => ({tip:longest[1], blocks:[]}));
+  const query = await listener(t, source, () => hash);
+  const basic = await listener(t, source);
+  const url = prefix + longest.join(',') + '&tip=' + longest[1];
+  assert.equal((await basic({url})).status, 400);
+  for (const bad of [url+'&tip='+hash, url+'&x=1', url.slice(0,-1), prefix+hash+'&tip='+hash,
+    prefix+longest.join(',')+'&tip='+longest[2], prefix+longest.join(',')+','+hash+'&tip='+longest[1]]) {
+    assert.equal((await query({url:bad})).status, 400);
+  }
+  assert.equal(source.mock.callCount(), 0);
+  assert.equal((await query({url})).status, 200);
+});
+
+test('only a complete empty conflict from a conditional read can trigger a retry', async () => {
+  const locator = [hash, longest[1]];
+  let payload, path;
+  const link = {host:a, forPeer:() => ({get(options, reply) {
+    path = options.path;
+    reply(payload);
+    return new EventEmitter();
+  }})};
+  payload = response([Buffer.from(JSON.stringify(hash))], {'x-qbit-tip-guard':'1'});
+  assert.deepEqual(await requestTip(link,b,port), {data:hash,bytes:66,guarded:true});
+  const get = expected => requestBlocks(link,b,port,locator,undefined,expected);
+  await assert.rejects(get(hash), /Invalid/);
+  payload = response([], {}, {statusCode:409});
+  await assert.rejects(get(locator[1]), PeerTipChangedError);
+  assert.equal(path, prefix + locator.join(',') + '&tip=' + locator[1]);
+  payload = response([], {}, {statusCode:409});
+  await assert.rejects(get(), /request failed/);
+  assert.equal(path, prefix + locator.join(','));
+  for (const item of [
+    response([Buffer.from('{}')], {}, {statusCode:409}),
+    response([], {}, {statusCode:409,complete:false}),
+    response([], {'transfer-encoding':'chunked'}, {statusCode:409}),
+    response([], {}, {statusCode:500}),
+  ]) {
+    payload = item;
+    await assert.rejects(get(locator[1]), /request failed/);
   }
 });

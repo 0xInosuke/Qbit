@@ -10,7 +10,7 @@ import { start } from '../core/test-core.mjs';
 import { relayRpc } from '../core/relay-cli.mjs';
 import { blockBatch, locatorFor, verifyLab } from '../core/private-relay.mjs';
 import { recoveryPuller } from '../core/recovery-relay.mjs';
-import { listenTransport, requestBlocks, requestTip } from '../core/relay-transport.mjs';
+import { listenTransport, PeerTipChangedError, requestBlocks, requestTip } from '../core/relay-transport.mjs';
 
 const id = hostname().slice(-1);
 const boot = readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim();
@@ -27,24 +27,63 @@ async function run() {
   const node = await start('/bin/qbitd', '/data');
   const rpc = relayRpc('/data', node.port);
   await verifyLab(rpc);
-  const stop = await listenTransport({ link, port, serve: ids => blockBatch(rpc, ids),
-    serveTip: async () => (await rpc('getblockchaininfo')).bestblockhash });
-  const pages = [], submitted = [];
-  // B pulls only from A. C uses both peers across its shutdown.
+  async function mine(count) {
+    const { address } = await node.rpc('decodescript', '0014' + randomBytes(20).toString('hex'));
+    return node.rpc('generatetoaddress', count, address);
+  }
+  const pages = [], submitted = [], probes = [], requests = [];
+  let armed, movement, control = false;
+  // A can follow C, B follows A and C checks both peers.
+  const hosts = id === 'A' ? link.remotes.slice(-1) : id === 'B' ? link.remotes.slice(0, 1) : link.remotes;
   const pull = recoveryPuller({
-    hosts: id === 'B' ? link.remotes.slice(0, 1) : link.remotes,
+    hosts,
     checkpointDir: '/data/regtest', checkpointScope: JSON.stringify([link.host, port]),
     rpc(method, ...args) {
       if (method === 'submitblock') submitted.push(args[0]);
       return rpc(method, ...args);
     },
-    fetchTip: (host, signal) => requestTip(link, host, port, signal),
-    async fetchPage(host, locator, signal) {
-      const page = await requestBlocks(link, host, port, locator, signal);
+    async fetchTip(host, signal) {
+      const tip = await requestTip(link, host, port, signal);
+      probes.push({ host, ...tip });
+      return tip;
+    },
+    async fetchPage(host, locator, signal, expectedTip) {
+      if (control && host === hosts[1]) expectedTip = undefined;
+      const request = { host, expectedTip, locator };
+      requests.push(request);
+      let page;
+      try {
+        page = await requestBlocks(link, host, port, locator, signal, expectedTip);
+      } catch (error) {
+        if (error instanceof PeerTipChangedError) request.changed = true;
+        throw error;
+      }
       const { anchor, anchorHeight, tip, blocks } = page.data;
       pages.push({ host, locator, bytes: page.bytes, anchor, anchorHeight, tip,
         count: blocks.length, sequence: sequence(blocks) });
       return page;
+    },
+  });
+  async function download() {
+    const sync = await pull();
+    return { sync, pages: pages.splice(0), submissions: submitted.length, sequence: sequence(submitted.splice(0)),
+      probes: probes.splice(0), requests: requests.splice(0) };
+  }
+  const stop = await listenTransport({ link, port,
+    serveTip: async () => (await rpc('getblockchaininfo')).bestblockhash,
+    async serve(locator) {
+      // Trigger the move only after the page request arrives, before the
+      // server takes the snapshot that determines which blocks it can send.
+      if (armed) {
+        const action = armed;
+        armed = undefined;
+        const before = (await rpc('getblockchaininfo')).bestblockhash;
+        const transfer = await download();
+        const parent = (await rpc('getblockchaininfo')).bestblockhash;
+        const mined = action === 'arm-mine' ? await mine(3) : [];
+        movement = { action, locator, before, transfer, parent, mined };
+      }
+      return blockBatch(rpc, locator);
     },
   });
   async function emit(event, details) {
@@ -64,24 +103,35 @@ async function run() {
     switch (command) {
       case 'seed':
       case 'advance':
-      case 'extend': {
-        assert.equal(id, 'A');
-        const count = { seed: 16, advance: 12, extend: 213 }[command];
-        const { address } = await node.rpc('decodescript', '0014' + randomBytes(20).toString('hex'));
-        details = { mined: await node.rpc('generatetoaddress', count, address) };
+      case 'extend':
+      case 'lead': {
+        assert.equal(id, command === 'lead' ? 'C' : 'A');
+        const count = { seed: 16, advance: 12, extend: 213, lead: 13 }[command];
+        details = { mined: await mine(count) };
         break;
       }
+      case 'arm-sync':
+      case 'arm-mine':
+        assert.ok(id === 'B' && !armed && !movement);
+        armed = command;
+        break;
+      case 'movement':
+        assert.ok(id === 'B' && movement);
+        details = movement;
+        movement = undefined;
+        break;
       case 'disconnect':
       case 'reconnect':
         assert.equal(offline(), command === 'reconnect');
         execFileSync('/bin/ip', ['link', 'set', 'eth0', offline() ? 'up' : 'down']);
         break;
+      case 'unconditional':
       case 'pull': {
-        assert.notEqual(id, 'A');
         assert.ok(!offline());
-        const sync = await pull();
-        details = { sync, pages: pages.splice(0), submissions: submitted.length,
-          sequence: sequence(submitted.splice(0)) };
+        control = command === 'unconditional';
+        if (control) assert.equal(id, 'C');
+        details = await download();
+        control = false;
         break;
       }
       case 'audit': {
