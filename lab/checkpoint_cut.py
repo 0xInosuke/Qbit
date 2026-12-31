@@ -11,8 +11,8 @@ from cluster import Cluster, IPS, ROOT, digest, require, same
 from retry_trial import FILES, check_idle, check_transfer, empty_bytes, growth_stats, seed
 
 
-def power_cut(lab, guest):
-    marker = guest.act('interrupt')
+def power_cut(lab, guest, command='interrupt'):
+    marker = guest.act(command)
     require(guest.name == 'C' and guest.vm.poll() is None, 'receiver exited before power cut')
     guest.vm.kill()
     require(guest.vm.wait(timeout=30) == -signal.SIGKILL, 'QEMU was not killed')
@@ -20,21 +20,31 @@ def power_cut(lab, guest):
     lab.boots.remove(marker['boot'])
     event = {k: marker[k] for k in ('id', 'boot', 'height', 'tip', 'chainwork', 'pending')}
     lab.events.append(dict(event, event='power-cut', signal='SIGKILL'))
+    return marker
+
+
+def encode(value):
+    return json.dumps(value, separators=(',', ':')).encode()
+
+
+def snapshot(initial, first, second, row):
+    routes = dict(slow=[IPS['A'], 4719], prefix=[IPS['A'], 4720], middle=[IPS['B'], 4719])
+    return dict(version=1, genesis=initial['tip'], scope=encode(routes).decode(), tip=row['tip'],
+                peers=[['slow', row['tip']], ['prefix', first['tip']], ['middle', second['tip']]])
+
+
+def committed(initial, first, second, live, pending=False):
+    state = snapshot(initial, first, second, live)
+    if pending:
+        state['pending'] = ['middle']
+    return dict(digest=sha256(encode(state)).hexdigest(),
+                **{k: state[k] for k in ('tip', 'peers', 'pending') if k in state})
 
 
 def expected_files(initial, first, second, prior, extended):
     # Rebuild both byte sequences independently of the guest's filesystem.
-    def encode(value):
-        return json.dumps(value, separators=(',', ':')).encode()
-
-    routes = dict(slow=[IPS['A'], 4719], prefix=[IPS['A'], 4720], middle=[IPS['B'], 4719])
-
-    def snapshot(row):
-        return dict(version=1, genesis=initial['tip'], scope=encode(routes).decode(), tip=row['tip'],
-                    peers=[['slow', row['tip']], ['prefix', first['tip']], ['middle', second['tip']]])
-
-    saved = snapshot(prior)
-    full = encode(snapshot(extended))
+    saved = snapshot(initial, first, second, prior)
+    full = encode(snapshot(initial, first, second, extended))
     partial = full[:len(full) // 2]
     return dict(tip=prior['tip'], peers=saved['peers'], digest=sha256(encode(saved)).hexdigest(),
                 partialDigest=sha256(partial).hexdigest(), partialBytes=len(partial), fullBytes=len(full))
@@ -51,8 +61,9 @@ def recovery_locator(initial, rounds):
     return [*reversed(chain[8:]), *reversed(chain[:2 if len(chain) == 42 else 1])]
 
 
-def verify(events, advance, moving=False, late=False):
+def verify(events, advance, moving=False, late=False, twice=False):
     require(not late or moving, 'a late return requires a moving source')
+    require(not twice or late, 'two power cuts require a late return')
     stream = iter(events)
     boots = {}
     seen = set()
@@ -120,12 +131,33 @@ def verify(events, advance, moving=False, late=False):
                 'expected only blocks 34 through 41')
     else:
         check_idle(resumed, initial, first, peer, live, restored=restored, disconnected=late)
+    if twice:
+        persisted = take('C', 'persist', height)
+        same(live, persisted)
+        require(persisted['offline'] is False and persisted['verified'] is True and
+                (persisted['utxoHash'] != disk['utxoHash']) == advance, 'ledger before second cut')
+        cut = take('C', 'power-cut', height)
+        same(live, cut)
+        require(cut['signal'] == 'SIGKILL', 'missing second VM power loss')
+        same(live, take('C', 'ready', height))
+        reopened = take('C', 'reinspect', height)
+        same(live, reopened)
+        require(reopened['offline'] is True and reopened['verified'] is True and
+                persisted['utxoHash'] == reopened['utxoHash'] and
+                persisted['checkpoint'] == reopened['checkpoint'] == committed(initial, first, second, live, True),
+                'missing pending peer or changed ledger on second boot')
+        # Only B still needs a recent locator. Its saved hash is at 16.
+        # The sparse active tail below 16 retains 9 at 33 or 1 at 41.
+        dense = dense[:height - 16 + 1] + [live['base'][-2], initial['tip']]
     if late:
         up = take('B', 'reconnect', 28)
         same(peer, up)
         require(up['offline'] is False and up['replies'] == [], 'B stayed down or served during the outage')
-    recovered = take('C', 'recovered', height)
+    recovered = take('C', 'rejoin' if twice else 'recovered', height)
     check_idle(recovered, initial, first, peer, live, restored=dict(middle=dense) if late else None)
+    if twice:
+        require(recovered['checkpoint'] == committed(initial, first, peer, live),
+                'successful return did not clear the pending peer')
     if late:
         steady = take('C', 'steady', height)
         check_idle(steady, initial, first, peer, live)
@@ -152,6 +184,8 @@ def verify(events, advance, moving=False, late=False):
         require(audit['offline'] is False and audit['verified'] is True and
                 audit['utxoHash'] == audits[0]['utxoHash'], 'final ledger mismatch')
     require((audits[0]['utxoHash'] != disk['utxoHash']) == advance, 'unexpected ledger change')
+    if twice:
+        require(audits[0]['utxoHash'] == reopened['utxoHash'], 'ledger changed after second restart')
     for guest in 'CBA':
         halt = take(guest, 'halt', height)
         same(live, halt)
@@ -189,9 +223,19 @@ def run(args):
         if args.late:
             b.act('disconnect')
         same(live, c.act('resume'))
+        if args.twice:
+            marker = power_cut(lab, c, 'persist')
+            same(live, marker)
+            c = lab.boot('C')
+            same(live, lab.ready(c, restored=True))
+            restored = c.act('reinspect')
+            same(live, restored)
+            require(restored['offline'] and restored['verified'] and
+                    marker['utxoHash'] == restored['utxoHash'] and marker['checkpoint'] == restored['checkpoint'],
+                    'second offline audit failed')
         if args.late:
             b.act('reconnect')
-        same(live, c.act('recovered'))
+        same(live, c.act('rejoin' if args.twice else 'recovered'))
         if args.late:
             same(live, c.act('steady'))
         same(live, b.act('seed'))
@@ -199,7 +243,7 @@ def run(args):
             vm.act('audit')
         for vm in (c, b, a):
             same(live, vm.act('halt'))
-        verify(lab.events, args.advance, args.moving, args.late)
+        verify(lab.events, args.advance, args.moving, args.late, args.twice)
 
 
 if __name__ == '__main__':
@@ -210,8 +254,11 @@ if __name__ == '__main__':
     parser.add_argument('--advance', action='store_true', help='mine eight blocks while C is off')
     parser.add_argument('--moving', action='store_true', help='let B fetch blocks 17 through 28 while C is off')
     parser.add_argument('--late', action='store_true', help='disconnect moving B for the first post-boot poll')
+    parser.add_argument('--twice', action='store_true', help='cut C again before B reconnects')
     args = parser.parse_args()
     if args.late and not args.moving:
         parser.error('--late requires --moving')
+    if args.twice and not args.late:
+        parser.error('--twice requires --late')
     run(args)
     print('PASS', parser.prog)

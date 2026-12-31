@@ -8,19 +8,15 @@ authenticated private tunnels. No public launch or allocation is planned here.
 
 ## P0 · Recover when a peer returns late
 
-[Three-guest trials](STABILITY.md#a-moving-peer-misses-the-first-recovery-poll)
-passed with A at 33 and 41. A separate four-guest run passed at 41.
-Next, restart C a second time before B returns. Apply the same
-zero-repeat checks across both boots.
+[Two receiver restarts](STABILITY.md#restart-twice-before-a-peer-returns)
+passed at heights 33 and 41. With B unavailable across both restarts, C
+fetched only blocks 34–41 when A advanced and none when A stayed at 33.
 
-Cut power to receiver VM C after Core flushes height 33 but before the
-relay replaces its checkpoint at 24. While C is off, let B catch up from
-16 to 28 and A advance to 41. Keep B unreachable on the first poll after
-C reboots and restore it for the second.
+Next, move B's latest common block outside the recent locator range
+before it reconnects. Keep the 64-hash bound and measure the fallback.
 
-- C must start at 33 and receive exactly blocks 34–41 once, in order.
-  Count every transferred block by hash, including any Core discards.
-  Require zero repeats and empty second and third polls.
+- Compare each transfer with the active hashes already on disk. Report
+  repeats even when Core discards them. Require an empty settled poll.
 - After B catches up, compare height, tip hash, chainwork, UTXO digest
   and empty mempools on all three nodes. Require level-four chain checks.
 - Report process, single-host VM and physical-host results separately.
@@ -40,10 +36,13 @@ a 32-byte program. Record the draft revision used for each comparison.
 | Raw `OP_2 PUSH32` script without trusted chain context | Show an unknown policy. Do not infer ownership or quantum protection, select a signer or fall back to a traditional spend. |
 | Known QBIT input and matching wallet policy | Recognize the commitment and allow the normal test payment. Refuse a mismatched policy or key without signing or broadcasting. |
 
-Start with paired Bech32m fixtures that decode to the same script bytes.
-Check both import directions and count signer and broadcast calls. Both
-counts must stay zero for every rejected input. Address prefixes disappear
-from a raw script, so bind the chain and spending policy separately.
+[Paired address checks](P2MR.md) cover the offline preflight, the CLI
+parser and a synthetic explorer view. The isolated QBIT daemon and locked
+wallet CLI also rejected a foreign address and an invalid prefix rewrite.
+The native explorer indexed a real regtest reward and left the output
+unattributed when its address label was removed on replay. Next, compare
+a locked wallet's receive and change outputs through a restart. Require
+the same network and policy checks before attributing either output.
 Keep consensus rules and witness assignments unchanged.
 
 ## P1 · Exercise migration and measure costs

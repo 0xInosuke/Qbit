@@ -2,7 +2,7 @@
 // snapshot on a second port. Both A routes use the same pinned identity.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync, rmSync } from 'node:fs';
 import { hostname, release } from 'node:os';
 import { createInterface } from 'node:readline';
@@ -18,6 +18,12 @@ const id = hostname().slice(-1);
 const link = loadLink('/link');
 const live = 4719, snapshot = 4720;
 const offline = () => !(Number(readFileSync('/sys/class/net/eth0/flags')) & 1);
+
+function committedCheckpoint() {
+  const data = readFileSync('/data/regtest/relay-checkpoints.json');
+  const { tip, peers, pending } = JSON.parse(data);
+  return { tip, peers, pending, digest: createHash('sha256').update(data).digest('hex') };
+}
 
 // Keep B's daemon and relay alive when its isolated guest interface goes down.
 async function laggingSource(rpc) {
@@ -249,18 +255,22 @@ async function run() {
         await transfer.poll(true, poll => interruptWrite(node.rpc, boot, poll));
         throw new Error('Checkpoint write was not interrupted');
       }
+      case 'rejoin':
       case 'resume':
         assert.ok(id === 'C' && !transfer && offline());
         transfer = receive(rpc, true);
         execFileSync('/bin/ip', ['link', 'set', 'eth0', 'up']);
         assert.equal(offline(), false);
         details = await transfer.poll(true);
+        if (command === 'rejoin') details.checkpoint = committedCheckpoint();
         break;
       case 'idle':
       case 'growth':
       case 'outage':
       case 'steady':
       case 'recovered': details = await transfer.poll(command !== 'idle'); break;
+      case 'persist':
+      case 'reinspect':
       case 'inspect':
       case 'audit': {
         await verifyLab(rpc);
@@ -271,6 +281,11 @@ async function run() {
           assert.ok(id === 'C' && !transfer && offline());
           const { inspectCheckpoint } = await import('./checkpoint-cut.mjs');
           details.checkpoint = inspectCheckpoint(await rpc('getblockhash', 33));
+        } else if (command === 'persist' || command === 'reinspect') {
+          assert.equal(id, 'C');
+          assert.equal(details.offline, command === 'reinspect');
+          assert.equal(!transfer, details.offline);
+          details.checkpoint = committedCheckpoint();
         }
         break;
       }

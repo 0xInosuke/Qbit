@@ -57,18 +57,30 @@ function checkpointFile(directory, scope, hosts) {
         ceiling = await activeHeight(rpc, state.tip);
         if (ceiling === undefined || !(ceiling < await activeHeight(rpc, tip))) return;
       }
+      // Even at the current tip, an unavailable peer may still be using
+      // an older hint. Never restore a hash or a height from this list.
+      const pending = new Set();
+      const outstanding = Array.isArray(state.pending) && state.pending.length <= hosts.length &&
+        new Set(state.pending).size === state.pending.length && state.pending.every(h => hosts.includes(h))
+        ? state.pending : [];
       for (const [host, hash] of state.peers) {
         const height = await activeHeight(rpc, hash);
         if (height === undefined) continue;
         if (height > ceiling) return;
         valid.set(host, hash);
-        if (ceiling !== Infinity) floor = Math.min(floor, height);
+        if (ceiling !== Infinity || outstanding.includes(host)) {
+          pending.add(host);
+          floor = Math.min(floor, height);
+        }
       }
-      return { peers: valid, floor };
+      return { peers: valid, floor, pending: ceiling === Infinity ? pending : new Set(hosts) };
     },
-    save(tip, checkpoints) {
+    save(tip, checkpoints, outstanding) {
       const peers = hosts.map(host => [host, checkpoints.get(host) ?? null]);
-      const data = JSON.stringify({ version: 1, genesis: GENESIS, scope, tip, peers });
+      const state = { version: 1, genesis: GENESIS, scope, tip, peers };
+      const pending = hosts.filter(host => outstanding?.has(host) && checkpoints.has(host));
+      if (pending.length) state.pending = pending;
+      const data = JSON.stringify(state);
       if (data === saved) return;
       if (Buffer.byteLength(data) > limit) throw new Error('Checkpoint size limit exceeded');
       const temp = path + '.' + randomUUID();
@@ -123,7 +135,7 @@ export function recoveryPuller({rpc,hosts,fetchPage,graceMs=15_000,checkpointDir
       const saved = await file?.restore(rpc, sparse[0]);
       checkpoints = saved?.peers ?? new Map();
       if (Number.isFinite(saved?.floor)) {
-        recovery = { pending: new Set(hosts), floor: saved.floor };
+        recovery = { pending: saved.pending, floor: saved.floor };
       }
     }
     // Cache one bounded locator while a peer is offline. A new active
@@ -223,7 +235,7 @@ export function recoveryPuller({rpc,hosts,fetchPage,graceMs=15_000,checkpointDir
       } finally { clearTimeout(timer); }
     }
     await Promise.all(pending);
-    file?.save(sparse[0], checkpoints);
+    file?.save(sparse[0], checkpoints, recovery?.pending);
     const sources = hosts.map(host=>rows.get(host));
     const healthy = order.filter(h=>rows.get(h).ok);
     preferred = healthy.find(h=>rows.get(h).accepted > 0) ?? healthy[0] ?? hosts[0];

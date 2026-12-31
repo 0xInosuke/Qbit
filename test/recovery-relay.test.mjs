@@ -555,6 +555,55 @@ for (const outages of [1, 3]) {
   });
 }
 
+for (const height of [33, 41]) {
+  test(`a second restart at ${height} remembers only the peer that missed recovery`, async t => {
+    const { file, heights, ids, poll } = await checkpointLab(t, 41);
+    const state = JSON.parse(readFileSync(file));
+    // The old file is at 24, Core at 33. B moved from 16 to 28.
+    state.tip = state.peers[2][1] = ids[24];
+    writeFileSync(file, JSON.stringify(state));
+    heights.set(B, 28);
+    heights.set(C, height);
+    const first = await poll({ fault: 'offline' });
+    assert.deepEqual(first.stats.sources.map(s => s.ok), [true, false, true]);
+    assert.deepEqual(first.target.submitted, ids.slice(34, height + 1));
+    const persisted = readFileSync(file, 'utf8');
+    const { target, requests, stats } = await poll({ target: receiver(branch(height)) });
+    assert.deepEqual([stats.received, stats.duplicate, stats.staged], [0, 0, 0]);
+    assert.ok(stats.sources.every(s => s.ok));
+    assert.deepEqual(target.submitted, []);
+    assert.deepEqual(target.active, ids.slice(0, height + 1));
+    assert.deepEqual(JSON.parse(persisted).pending, [B]);
+    assert.equal(JSON.parse(persisted).tip, ids[height]);
+    const sparse = await locatorFor(target.rpc);
+    assert.deepEqual(requests[0][1], [sparse[0], ids[8], ...sparse.slice(1)]);
+    assert.deepEqual(requests[1][1], [...ids.slice(16, height + 1).reverse(),
+      ...sparse.filter(id => ids.indexOf(id) < 16)]);
+    assert.equal(requests[1][2], ids[28]);
+    assert.deepEqual(requests[2][1], sparse);
+    const settled = JSON.parse(readFileSync(file));
+    assert.equal(Object.hasOwn(settled, 'pending'), false);
+    assert.deepEqual(settled.peers[1], [B, ids[28]]);
+    assert.equal((await poll({ target })).stats.received, 0);
+  });
+}
+
+test('only verified peer hints can resume pending recovery at an unchanged tip', async t => {
+  const { poll, file, ids } = await checkpointLab(t);
+  const state = JSON.parse(readFileSync(file));
+  for (const pending of [null, B, [B, B], [B, 'unknown'], [1]]) {
+    writeFileSync(file, JSON.stringify({ ...state, pending }));
+    const { requests, stats } = await poll();
+    assert.equal(stats.received, 0);
+    assert.equal(requests[1][1][1], ids[16]);
+    assert.equal(Object.hasOwn(JSON.parse(readFileSync(file)), 'pending'), false);
+  }
+  state.peers[1][1] = ids[34];
+  writeFileSync(file, JSON.stringify({ ...state, pending: [B] }));
+  const { requests, target } = await poll();
+  assert.deepEqual(requests[1][1], await locatorFor(target.rpc));
+});
+
 test('an inactive or mismatched saved tip invalidates even individually active hints', async t => {
   const { poll, file, ids } = await checkpointLab(t);
   const saved = JSON.parse(readFileSync(file, 'utf8'));
