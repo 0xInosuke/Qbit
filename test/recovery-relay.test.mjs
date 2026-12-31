@@ -959,3 +959,118 @@ test('a rejected tail leaves its accepted prefix available to the next source',a
   assert.deepEqual(target.active,source.ids.slice(0,3));
   assert.deepEqual(target.submitted,source.ids.slice(1,3));
 });
+
+test('a returning peer between sparse entries sends no old bodies across a two-page catch-up', async t => {
+  const checkpointDir = mkdtempSync(join(tmpdir(), 'qbit-distance-'));
+  t.after(() => rmSync(checkpointDir, {recursive:true, force:true}));
+  const source = branch(241);
+  const target = receiver(branch(16));
+  let a = 16, b = 16;
+  const pulls = [];
+  const open = () => recoveryPuller({
+    rpc:target.rpc, hosts:[A,B], checkpointDir,
+    fetchTip:host => response(source.ids[host === A ? a : b]),
+    fetchPage(host, locator) {
+      if (host === B && !b) throw new Error('offline');
+      const reply = page(source, locator, host === A ? a : b);
+      pulls.push([host, reply.data.anchorHeight, reply.data.blocks.length]);
+      return reply;
+    },
+  });
+  assert.equal((await open()()).received, 0);
+  pulls.length = 0;
+  a = 241;
+  b = 0;
+  const pull = open();
+  for (const count of [128, 97]) {
+    const result = await pull();
+    assert.deepEqual([result.received, result.accepted, result.duplicate], [count, count, 0]);
+    assert.equal(result.sources[1].ok, false);
+  }
+  b = 28;
+  const sparse = await locatorFor(target.rpc);
+  assert.ok(!sparse.includes(source.ids[b]));
+  assert.equal(page(source, [sparse[0], source.ids[16], ...sparse.slice(1)], b).data.blocks.length, 12);
+  const back = await open()();
+  assert.ok(back.sources.every(s => s.ok));
+  assert.equal(back.sources[1].tipBytes, 66);
+  assert.equal(back.received, 0);
+  assert.deepEqual(pulls, [[A,16,128], [A,144,97], [A,241,0], [B,28,0]]);
+  assert.deepEqual(target.submitted, source.ids.slice(17));
+});
+
+test('a full crash locator can prioritize a verified tip without losing the cursor or sparse fallback', async t => {
+  const {file, ids} = await checkpointLab(t, 241);
+  const source = branch(241);
+  const target = receiver(source);
+  const sparse = await locatorFor(target.rpc);
+  for (const height of [28, 107, 240]) {
+    const saved = readFileSync(file);
+    let sent;
+    const stats = await recoveryPuller({
+      rpc:target.rpc, hosts:[A,B,C], checkpointDir:join(file, '..'), checkpointScope:'lab-1',
+      fetchTip:() => response(ids[height]),
+      fetchPage(host, locator) {
+        if (host === B) sent = locator;
+        return page(source, locator, height);
+      },
+    })();
+    assert.ok(stats.sources.every(s => s.ok));
+    assert.equal(stats.received, 0);
+    assert.equal(sent.length, 64);
+    assert.equal(new Set(sent).size, 64);
+    assert.deepEqual(sent.slice(0, 2), [ids[241], ids[height]]);
+    assert.ok(sent.includes(ids[16]) && sparse.every(id => sent.includes(id)));
+    assert.equal(sent.at(-1), GENESIS);
+    writeFileSync(file, saved);
+  }
+});
+
+test('missing, invalid or inactive tip hints cannot suppress a normal block page or change its anchor', async () => {
+  const source = branch(121);
+  const fork = branch(12, 2);
+  for (const hint of [undefined, 'invalid', GENESIS, fork.ids[1], fork.ids[5], source.ids[121]]) {
+    const target = receiver(branch(120));
+    await target.rpc('submitblock', fork.bodies[1]);
+    const base = await locatorFor(target.rpc);
+    let sent;
+    const stats = await recoveryPuller({
+      rpc:target.rpc, hosts:[B],
+      fetchTip() {
+        if (hint === undefined) throw new Error('legacy peer');
+        return response(hint);
+      },
+      fetchPage(_, locator) { sent = locator; return page(source, locator); },
+    })();
+    assert.deepEqual(sent, base);
+    assert.deepEqual([stats.received, stats.accepted, stats.duplicate], [1, 1, 0]);
+    assert.equal(target.active.at(-1), source.ids[121]);
+  }
+});
+
+test('a tip probe interrupted by another import retries once with the new local head', async () => {
+  const source = branch(241);
+  const target = receiver(branch(120));
+  const waiting = Promise.withResolvers();
+  const requests = [];
+  let probes = 0;
+  const stats = await recoveryPuller({
+    rpc:target.rpc, hosts:[A,B], graceMs:2,
+    fetchTip(host, signal) {
+      if (host === A) return response(source.ids[241]);
+      if (++probes === 2) return response(source.ids[28]);
+      waiting.resolve();
+      return new Promise((_, reject) => signal.addEventListener('abort', () => reject(new StaleLocatorError())));
+    },
+    async fetchPage(host, locator) {
+      if (host === A) await waiting.promise;
+      else requests.push(locator.slice(0, 2));
+      return page(source, locator, host === A ? 241 : 28);
+    },
+  })();
+  assert.deepEqual(requests, [[source.ids[241], source.ids[28]]]);
+  assert.equal(probes, 2);
+  assert.equal(stats.sources[1].refreshed, true);
+  assert.ok(stats.sources.every(s => s.ok));
+  assert.deepEqual([stats.received, stats.accepted, stats.duplicate], [121, 121, 0]);
+});

@@ -7,8 +7,19 @@ import { parseArgs } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { loadLink } from '../link.mjs';
 import { relayRpc } from './relay-cli.mjs';
-import { listenTransport, requestBlocks, StaleLocatorError } from './relay-transport.mjs';
+import { listenTransport, requestBlocks, requestTip, StaleLocatorError } from './relay-transport.mjs';
 import { GENESIS, applyBatch, blockBatch, locatorFor, verifyLab } from './private-relay.mjs';
+
+async function activeHeight(rpc, hash) {
+  if (typeof hash !== 'string' || !/^[0-9a-f]{64}$/.test(hash) || hash === GENESIS) return;
+  let header;
+  try { header = await rpc('getblockheader', hash); }
+  catch (error) {
+    if (error.code === -5) return;
+    throw error;
+  }
+  if (header.confirmations > 0 && await rpc('getblockhash', header.height) === hash) return header.height;
+}
 
 // This file is a locator hint. Only Core can establish local chain membership.
 function checkpointFile(directory, scope, hosts) {
@@ -29,16 +40,6 @@ function checkpointFile(directory, scope, hosts) {
     } finally {
       if (fd !== undefined) closeSync(fd);
     }
-  }
-  async function activeHeight(rpc, hash) {
-    if (typeof hash !== 'string' || !/^[0-9a-f]{64}$/.test(hash) || hash === GENESIS) return;
-    let header;
-    try { header = await rpc('getblockheader', hash); }
-    catch (error) {
-      if (error.code === -5) return;
-      throw error;
-    }
-    if (header.confirmations > 0 && await rpc('getblockhash', header.height) === hash) return header.height;
   }
   return {
     async restore(rpc, tip) {
@@ -118,7 +119,7 @@ async function recoveryLocator(rpc, sparse, floor) {
 
 // Give the first peer a head start. A slow peer must not hold up all others.
 // Imports are serialized, including when the timer triggers overlapping reads.
-export function recoveryPuller({rpc,hosts,fetchPage,graceMs=15_000,checkpointDir,checkpointScope=''}) {
+export function recoveryPuller({rpc,hosts,fetchPage,fetchTip,graceMs=15_000,checkpointDir,checkpointScope=''}) {
   if (!Array.isArray(hosts) || hosts.length < 1 || hosts.length > 4 ||
       new Set(hosts).size !== hosts.length || !Number.isInteger(graceMs) || graceMs < 1 || graceMs > 30_000) {
     throw new Error('Invalid recovery configuration');
@@ -167,11 +168,41 @@ export function recoveryPuller({rpc,hosts,fetchPage,graceMs=15_000,checkpointDir
       return locator;
     }
 
+    // A peer can advance into a gap between locator entries while offline.
+    // Its tip is only a hint. Require local active membership and still
+    // request a normal page, even for an apparent match or an older server.
+    async function locate(row, signal) {
+      const locator = locatorForHost(row.host);
+      // locatorFor lists ten predecessors densely before it starts skipping.
+      if (!fetchTip || sparse.length < 12 || checkpoints.get(row.host) === sparse[0]) return locator;
+      let hint;
+      try { hint = await fetchTip(row.host, signal); }
+      catch (error) {
+        if (signal?.aborted) throw new StaleLocatorError();
+        return locator;
+      }
+      row.tipBytes = (row.tipBytes ?? 0) + hint.bytes;
+      const id = hint.data;
+      if (id === locator[0] || await activeHeight(rpc, id) === undefined) return locator;
+      const index = locator.indexOf(id);
+      if (index >= 0) locator.splice(index, 1);
+      // Keep the fork cursor and every sparse fallback, including genesis.
+      if (locator.length === 64) {
+        const checkpoint = checkpoints.get(row.host);
+        const spare = locator.findLastIndex(hash => hash !== checkpoint && !sparse.includes(hash));
+        if (spare < 0) return locator;
+        locator.splice(spare, 1);
+      }
+      locator.splice(1, 0, id);
+      return locator;
+    }
+
     async function fetch(row) {
       const controller = new AbortController();
-      const locator = locatorForHost(row.host);
       waiting.add(controller);
       try {
+        const locator = await locate(row, controller.signal);
+        if (controller.signal.aborted) throw new StaleLocatorError();
         return {locator, page:await fetchPage(row.host, locator, controller.signal)};
       } catch (error) {
         if (!controller.signal.aborted || !(error instanceof StaleLocatorError)) throw error;
@@ -183,7 +214,7 @@ export function recoveryPuller({rpc,hosts,fetchPage,graceMs=15_000,checkpointDir
       // alternate's tip. A busy chain cannot keep restarting this request.
       await drainImports();
       row.refreshed = true;
-      const latest = locatorForHost(row.host);
+      const latest = await locate(row);
       return {locator:latest, page:await fetchPage(row.host, latest)};
     }
 
@@ -250,9 +281,11 @@ export async function startRecoveryRelay({rpc,link,port=4719,checkpointDir}) {
   await verifyLab(rpc);
   const run = recoveryPuller({
     rpc, hosts:link.remotes, checkpointDir, checkpointScope:JSON.stringify([link.host, port]),
+    fetchTip:(host, signal) => requestTip(link, host, port, signal),
     fetchPage:(host, locator, signal) => requestBlocks(link, host, port, locator, signal),
   });
-  const stop = await listenTransport({link,port,serve:locator=>blockBatch(rpc,locator)});
+  const stop = await listenTransport({link, port, serve:locator=>blockBatch(rpc,locator),
+    serveTip:async () => (await rpc('getblockchaininfo')).bestblockhash});
   let pending, closed=false;
   return {
     pull() {

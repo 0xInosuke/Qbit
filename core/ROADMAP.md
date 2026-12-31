@@ -12,8 +12,12 @@ authenticated private tunnels. No public launch or allocation is planned here.
 passed at heights 33 and 41. With B unavailable across both restarts, C
 fetched only blocks 34–41 when A advanced and none when A stayed at 33.
 
-Next, move B's latest common block outside the recent locator range
-before it reconnects. Keep the 64-hash bound and measure the fallback.
+In the [distant-peer trial](STABILITY.md#recover-across-a-gap-in-the-locator),
+C caught up from 16 to 241 and recognized B at 28 outside its sparse
+entries. Neither receiver downloaded a duplicate. Next, hold C offline
+for a full day and separately advance B between its tip reply and the
+block request. Compare against a peer without tip support. Keep the
+64-hash bound and report any repeated bodies in each case.
 
 - Compare each transfer with the active hashes already on disk. Report
   repeats even when Core discards them. Require an empty settled poll.
@@ -40,10 +44,12 @@ a 32-byte program. Record the draft revision used for each comparison.
 parser and a synthetic explorer view. The isolated QBIT daemon and locked
 wallet CLI also rejected a foreign address and an invalid prefix rewrite.
 The native explorer indexed a real regtest reward and left the output
-unattributed when its address label was removed on replay. Next, compare
-a locked wallet's receive and change outputs through a restart. Require
-the same network and policy checks before attributing either output.
-Keep consensus rules and witness assignments unchanged.
+unattributed when its address label was removed on replay. The
+[restart check](P2MR.md#check-receive-and-change-after-a-restart) preserved
+both confirmed outputs and wallet attribution across a clean restart.
+Next, disconnect the confirming block and mine a replacement. Check both
+wallets for a single credit, correct change and consistent balances after
+another restart. Keep consensus rules and witness assignments unchanged.
 
 ## P1 · Exercise migration and measure costs
 

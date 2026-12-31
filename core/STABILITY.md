@@ -362,9 +362,55 @@ chainwork, UTXO digest and empty mempools. All guests passed
 `verifychain 4 0`. Counts cover recovery after the first cut and exclude
 the deliberate setup overlap. Bytes measure response bodies only.
 
-These short tests use the confirmed-block relay on one host. Physical
-power loss, a cut during Core's own flush and a common block outside the
-locator range remain untested here. See the [development priorities](ROADMAP.md).
+These two-restart tests use the confirmed-block relay on one host. Physical
+power loss and a cut during Core's own flush remain open.
+
+## Recover across a gap in the locator
+
+The locator always reaches genesis. Once it starts skipping heights, a
+returning peer's current block can be missing even when we have that
+block on disk. In the [three-guest exercise](../lab/distant.py), C shuts
+down at 16. B advances to 28, drops its link and stays there while A
+reaches 241. C boots offline, checks its saved ledger at 16 and reconnects
+to A. Its ordinary locator at 241 contains neither 16 nor 28. The last
+saved B checkpoint still names 16. Using that checkpoint alone causes
+B to resend blocks 17–28 when its link returns.
+
+The recovery relay can ask for a peer's tip before requesting blocks when
+the locator can skip heights and the saved checkpoint differs from the
+local tip. It only gives an advertised hash priority after local Core
+confirms active-chain membership at that height. The current local tip
+stays first. The bounded locator keeps its sparse ancestors, fork cursor
+and genesis within 64 entries. Only the ordinary block page can advance
+the checkpoint. Core validates every submitted block.
+
+```sh
+python3 -B lab/distant.py "$TOOLS" "$OFFLINE_DAEMON" "$NEW_REPORT" --minimum-offline-seconds 90
+```
+
+Use the isolated VM tools, pinned offline daemon and a fresh output file.
+The harness compares ordered hashes of downloaded headers and submissions
+against A's mined sequence. It counts repeats before Core can discard them.
+
+| Receiver | Heights fetched after reconnection | Bodies by page | Repeated bodies |
+| --- | --- | --- | ---: |
+| C, returning at 16 | 17–241 | 128 + 97 | 0 |
+| C, polling B at 28 | none | 0 | 0 |
+| B, catching up from 28 | 29–241 | 128 + 85 | 0 |
+
+One run took 306.94 seconds with C powered off for 90.00 seconds. When B
+returned, its 66-byte tip response and 284-byte empty page replaced a
+repeat download of 12 blocks in a separate three-process control.
+`tipBytes` counts successful tip reply bodies separately from page
+`bytes`. Neither includes TLS or HTTP framing. Both settled polls were
+empty. All three guests agreed on height, tip, chainwork and UTXO digest,
+had empty mempools and passed `verifychain 4 0`.
+
+The measured peers shared a stable chain during each tip and page exchange.
+A legacy server, failed probe or unknown hash falls back to the ordinary
+locator. That fallback and a tip change between requests can still produce
+repeats. These runs on one host do not establish 24-hour recovery,
+cross-host reliability or native Bitcoin P2P behavior.
 
 ## Retrieve the remaining blocks from a slow peer
 
