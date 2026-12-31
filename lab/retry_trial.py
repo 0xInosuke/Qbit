@@ -49,20 +49,14 @@ def expected_locator(base, checkpoint, restored):
     return [base[0], checkpoint, *base[1:]]
 
 
-def check_idle(idle, initial, first, second, final, *, disconnected=False, restored=None):
-    same(final, idle)
-    require(idle['submissions'] == 0, 'idle poll submitted a block')
-    if 'base' in final:
-        require(idle['tips'] == [], 'unexpected change of tip')
-    empty = dict(received=0, accepted=0, duplicate=0, staged=0)
-    attempts, sources = [], []
-    for name, tip in (('slow', final), ('prefix', first), ('middle', second)):
+def expected_empty(initial, final, routes, attempts, sources, disconnected, restored):
+    for name, tip in routes:
         missing = disconnected and name == 'middle'
         size = 0 if missing else empty_bytes(initial, tip)
         attempt = dict(source=name, anchor=final['tip'], bytes=size)
-        source = dict(empty, host=name, ok=not missing, bytes=size)
+        source = dict(host=name, ok=not missing, received=0, accepted=0, duplicate=0, staged=0, bytes=size)
         if 'base' in final and name != 'slow':
-            attempt['locator'] = expected_locator(final['base'], tip['tip'], restored)
+            attempt['locator'] = expected_locator(final['base'], tip['tip'], (restored or {}).get(name))
         if missing:
             attempt['cancelled'] = False
             source['error'] = 'peer unavailable'
@@ -70,12 +64,23 @@ def check_idle(idle, initial, first, second, final, *, disconnected=False, resto
             attempt['replyAnchor'] = tip['tip']
         attempts.append(attempt)
         sources.append(source)
+
+
+def check_idle(idle, initial, first, second, final, *, disconnected=False, restored=None):
+    same(final, idle)
+    require(idle['submissions'] == 0, 'idle poll submitted a block')
+    if 'base' in final:
+        require(idle['tips'] == [], 'unexpected change of tip')
+    empty = dict(received=0, accepted=0, duplicate=0, staged=0)
+    attempts, sources = [], []
+    routes = (('slow', final), ('prefix', first), ('middle', second))
+    expected_empty(initial, final, routes, attempts, sources, disconnected, restored)
     require(idle['attempts'] == attempts, 'unexpected idle requests, anchors or response sizes')
     expected = dict(empty, sources=sources, bytes=sum(row['bytes'] for row in sources))
     require(idle['sync'] == expected, 'unexpected source status or nonempty idle page')
 
 
-def growth_stats(growth, initial, first, second, final, extended, count, *, restored=None):
+def growth_stats(growth, initial, first, second, final, extended, count, *, restored=None, disconnected=False):
     """Validate requests and submissions even if power fails before the poll returns."""
     same(extended, growth)
     mined, base, size = extended['mined'], extended['base'], extended['bytes']
@@ -88,11 +93,8 @@ def growth_stats(growth, initial, first, second, final, extended, count, *, rest
     delta = dict(received=count, accepted=count, duplicate=0, staged=0)
     attempts = [dict(source='slow', anchor=final['tip'], replyAnchor=final['tip'], bytes=size)]
     sources = [dict(delta, host='slow', ok=True, bytes=size)]
-    for name, tip in (('prefix', first), ('middle', second)):
-        size = empty_bytes(initial, tip)
-        attempts.append(dict(source=name, anchor=base[0], replyAnchor=tip['tip'], bytes=size,
-                             locator=expected_locator(base, tip['tip'], restored)))
-        sources.append(dict(host=name, ok=True, received=0, accepted=0, duplicate=0, staged=0, bytes=size))
+    routes = (('prefix', first), ('middle', second))
+    expected_empty(initial, extended, routes, attempts, sources, disconnected, restored)
     require(growth['attempts'] == attempts, 'missing checkpoint or unexpected request')
     return dict(delta, sources=sources, bytes=sum(row['bytes'] for row in sources))
 

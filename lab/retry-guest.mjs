@@ -259,6 +259,7 @@ async function run() {
       case 'idle':
       case 'growth':
       case 'outage':
+      case 'steady':
       case 'recovered': details = await transfer.poll(command !== 'idle'); break;
       case 'inspect':
       case 'audit': {
